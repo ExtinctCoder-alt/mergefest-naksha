@@ -44,8 +44,12 @@ const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
 const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours']);
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function isPlaceId(value: unknown): value is string {
+  return typeof value === 'string' && ID_PATTERN.test(value);
 }
 
 /**
@@ -74,7 +78,7 @@ export function validatePlaces(data: unknown): string[] {
     }
     const label = typeof props.id === 'string' && props.id ? `"${props.id}"` : where;
 
-    if (typeof props.id !== 'string' || !ID_PATTERN.test(props.id)) {
+    if (!isPlaceId(props.id)) {
       errors.push(`${label}: "id" must be lowercase words joined by hyphens, like "central-library".`);
     } else if (seen.has(props.id)) {
       errors.push(`${label}: another place already uses this id.`);

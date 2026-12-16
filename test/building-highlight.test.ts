@@ -11,7 +11,6 @@ import {
   type TileId,
 } from '../src/building-highlight.ts';
 import type { LngLat } from '../src/campus.ts';
-import type { PlaceCollection } from '../src/places.ts';
 
 // Shapes are drawn on a grid of 1/1000 of a tile (about 2 m), with y pointing north.
 // [0, 0] is the corner where four tiles meet, one per quadrant.
@@ -131,7 +130,6 @@ test('picks a U-shaped building even when a tile edge cuts through the U', () =>
 // Real outlines from the map's tiles (© OpenStreetMap contributors). MapLibre cuts the tiles
 // smaller with every zoom, so a building can be whole at one zoom and in pieces at the next.
 const real = JSON.parse(readFileSync(new URL('./buildings.json', import.meta.url), 'utf8')) as Record<string, LngLat[][][]>;
-const places = JSON.parse(readFileSync(new URL('../data/places.geojson', import.meta.url), 'utf8')) as PlaceCollection;
 
 /**
  * The tiles at a zoom that a building lies in, each with a copy of it. Convocation Hall has two
@@ -158,17 +156,16 @@ const lengthOf = (lines: LngLat[][]) =>
     .flatMap((line) => line.slice(1).map((b, i) => Math.hypot(b[0] - line[i]![0], b[1] - line[i]![1])))
     .reduce((sum, length) => sum + length, 0);
 
-const pieceCounts = {
-  // zoom:                14 15 16 17 18
-  'main-building': [1, 1, 2, 2, 4],
-  'central-library': [1, 1, 1, 1, 1],
-  'lecture-hall-complex': [1, 1, 1, 1, 1],
-  'convocation-hall': [1, 1, 1, 1, 2],
+// Keep the test points with the outline fixtures so edits to the place data cannot change the cases.
+const buildingFixtures: Record<string, { point: LngLat; counts: number[] }> = {
+  'main-building': { point: [77.896574, 29.864672], counts: [1, 1, 2, 2, 4] },
+  'central-library': { point: [77.894801, 29.865321], counts: [1, 1, 1, 1, 1] },
+  'lecture-hall-complex': { point: [77.893855, 29.86481], counts: [1, 1, 1, 1, 1] },
+  'convocation-hall': { point: [77.890944, 29.86819], counts: [1, 1, 1, 1, 2] },
 };
 
-for (const [id, counts] of Object.entries(pieceCounts)) {
+for (const [id, { point, counts }] of Object.entries(buildingFixtures)) {
   test(`outlines all of ${id} at zooms 14 to 18, in ${counts.join(', ')} pieces`, () => {
-    const point = places.features.find((p) => p.properties.id === id)!.geometry.coordinates;
     const polygons = real[id]!;
     const perimeter = lengthOf(polygons.at(-1)!);
 
