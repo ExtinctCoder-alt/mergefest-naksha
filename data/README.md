@@ -17,6 +17,21 @@
 
 `npm run check-data` tells you if anything is wrong, and `npm run fix-data` puts the file in its standard layout.
 
+## Retiring a place id
+
+Keep the `id` when you change a place's name or coordinates. If you need to correct an id or remove a place, record the old id in [`retired-place-ids.json`](retired-place-ids.json) in the same pull request. Use a replacement id for a correction and a `reason` for a removal.
+
+```json
+{
+  "libary-annex": "library-annex",
+  "old-bus-stop": { "reason": "The stop was permanently closed." }
+}
+```
+
+Keep retired ids in the file permanently. A replacement can point to another retired id if it was renamed later. The chain must end at a current place or a recorded removal. The map's `resolvePlaceId` follows the chain and returns `undefined` for a removal or an unknown id.
+
+`npm run check-data` validates both files offline. In pull requests, CI also compares the merged data with the base branch snapshot to catch ids and retirement entries that disappear. To run that comparison locally, use `npm run check-data -- --base <git-ref>` with the base snapshot available in your checkout.
+
 ## Where the data may come from
 
 - **OpenStreetMap.** Find the place on [openstreetmap.org](https://www.openstreetmap.org), click it, and the URL shows its type and id (`/way/289730185`). Right-click the building and choose "Show address" to get its latitude and longitude.

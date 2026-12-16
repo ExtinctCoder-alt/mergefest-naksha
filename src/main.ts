@@ -13,6 +13,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
 import placesText from '../data/places.geojson?raw';
+import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
 import { basemap } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
@@ -20,6 +21,7 @@ import { CATEGORIES } from './categories.ts';
 import { moveMap } from './move-map.ts';
 import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
+import { resolvePlaceId } from './place-ids.ts';
 import { setUpPlaceList } from './place-list.ts';
 import type { Place, PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
@@ -35,6 +37,7 @@ import {
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let isDark = darkQuery.matches;
 const places = JSON.parse(placesText) as PlaceCollection;
+const activePlaceIds = new Set(places.features.map((place) => place.properties.id));
 
 // MapLibre looks for its worker next to its own file, which isn't where Vite puts it.
 setWorkerUrl(workerUrl);
@@ -260,7 +263,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   map.on('click', 'places', (event) => {
     const id = event.features?.[0]?.properties.id;
-    const place = places.features.find((candidate) => candidate.properties.id === id);
+    const currentId = typeof id === 'string' ? resolvePlaceId(id, activePlaceIds, retiredPlaceIds) : undefined;
+    const place = places.features.find((candidate) => candidate.properties.id === currentId);
     if (place) openPopup(place, map.getCanvas());
   });
   map.on('mouseenter', 'places', () => (map.getCanvas().style.cursor = 'pointer'));
