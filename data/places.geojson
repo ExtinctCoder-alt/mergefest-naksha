@@ -1,5 +1,5 @@
 {"type": "FeatureCollection", "features": [
-  {"type":"Feature","properties":{"id":"main-building","name":"James Thomason Building","category":"academic","osm":"relation/8255183"},"geometry":{"type":"Point","coordinates":[77.896574,29.864672]}},
+  {"type":"Feature","properties":{"id":"james-thomason-building","name":"James Thomason Building","category":"academic","osm":"relation/8255183"},"geometry":{"type":"Point","coordinates":[77.896574,29.864672]}},
   {"type":"Feature","properties":{"id":"central-library","name":"Mahatma Gandhi Central Library","category":"academic","osm":"way/289730185","opening_hours":"Mo-Su 08:30-24:00"},"geometry":{"type":"Point","coordinates":[77.894801,29.865321]}},
   {"type":"Feature","properties":{"id":"lecture-hall-complex","name":"New Lecture Hall Complex","category":"academic","osm":"way/309750616"},"geometry":{"type":"Point","coordinates":[77.893855,29.86481]}},
   {"type":"Feature","properties":{"id":"convocation-hall","name":"Convocation Hall","category":"landmark","osm":"way/289735662"},"geometry":{"type":"Point","coordinates":[77.890944,29.86819]}},
