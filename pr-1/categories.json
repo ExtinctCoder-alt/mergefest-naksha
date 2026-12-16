@@ -1,0 +1,37 @@
+[
+  {
+    "key": "academic",
+    "label": "Academic",
+    "color": "#1b435e"
+  },
+  {
+    "key": "bhawan",
+    "label": "Bhawan",
+    "color": "#8a4b2a"
+  },
+  {
+    "key": "student-life",
+    "label": "Student life",
+    "color": "#b3366b"
+  },
+  {
+    "key": "sports",
+    "label": "Sports",
+    "color": "#2f7d32"
+  },
+  {
+    "key": "health",
+    "label": "Health",
+    "color": "#c62828"
+  },
+  {
+    "key": "services",
+    "label": "Services",
+    "color": "#5e35b1"
+  },
+  {
+    "key": "landmark",
+    "label": "Landmark",
+    "color": "#8f6500"
+  }
+]
