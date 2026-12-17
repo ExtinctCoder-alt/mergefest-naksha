@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
-  nameToId,
   osmApiUrl,
   parseOsmApiResponse,
   parseOsmRef,
@@ -10,7 +9,7 @@ import {
   polygonCenter,
   type OsmApiResponse,
 } from '../scripts/osm-place.ts';
-import { validatePlaces } from '../src/places.ts';
+import { nameToId, validatePlaces } from '../src/places.ts';
 
 function readFixture(name: string): OsmApiResponse {
   const url = new URL(`./fixtures/${name}`, import.meta.url);

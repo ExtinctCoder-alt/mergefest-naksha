@@ -1,6 +1,6 @@
 import type { LngLat } from '../src/campus.ts';
 import type { Category } from '../src/categories.ts';
-import type { Place } from '../src/places.ts';
+import { nameToId, type Place } from '../src/places.ts';
 
 export type OsmType = 'node' | 'way' | 'relation';
 
@@ -90,17 +90,6 @@ export function osmApiUrl(ref: OsmRef): string {
     return `https://api.openstreetmap.org/api/0.6/node/${ref.id}.json`;
   }
   return `https://api.openstreetmap.org/api/0.6/${ref.type}/${ref.id}/full.json`;
-}
-
-/** Converts a place name into a lowercase hyphenated id matching src/places.ts rules. */
-export function nameToId(name: string): string {
-  return name
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/['’]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
 }
 
 /**

@@ -60,7 +60,11 @@ test('rejects an incomplete tile grid and a grid that has lost its features', (t
 test('both themes use local tiles and glyphs under the configured Pages path', () => {
   for (const dark of [true, false]) {
     const root = new URL('https://example.org/mergefest-naksha/pr-123/map/');
-    const style = basemap(root, dark, ['way/42']);
+    const style = basemap(root, dark, [{
+      type: 'Feature',
+      properties: { id: 'library', name: 'Campus Library', category: 'academic', osm: 'way/42' },
+      geometry: { type: 'Point', coordinates: CAMPUS_CENTER },
+    }]);
     assert.deepEqual(validateStyleMin(style), []);
     assert.equal(style.glyphs, root.href + 'fonts/{fontstack}/{range}.pbf');
     const source = style.sources.openmaptiles!;

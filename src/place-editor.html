@@ -1,0 +1,60 @@
+<header>
+  <h2>Add a place</h2>
+  <button type="button" id="toggle-sheet" aria-expanded="true" aria-controls="editor-content">Hide form</button>
+  <button type="button" id="close-editor" aria-label="Close editor">×</button>
+</header>
+<div id="editor-content">
+  <form novalidate>
+    <label>What would you like to do?
+      <select id="original"><option value="">Add a new place</option><optgroup label="Correct an existing place"></optgroup></select>
+    </label>
+    <section class="pin-card">
+      <strong id="position" aria-live="polite">Tap the map to drop a pin</strong>
+      <p id="pin-help">Drag the pin or focus the button below and use arrow keys. Hold Shift for smaller steps.</p>
+      <button id="pin" type="button" aria-describedby="pin-help">Use map centre</button>
+      <p id="nearby"></p>
+    </section>
+    <label>Place name
+      <input id="name" autocomplete="off" placeholder="As written on the sign" />
+    </label>
+    <label>Category
+      <select id="category"><option value="">Choose a category</option></select>
+    </label>
+    <label>Place ID
+      <input id="id" autocapitalize="none" spellcheck="false" placeholder="Generated from the name" />
+    </label>
+    <label>Source
+      <select id="source">
+        <option value="">Choose a source</option>
+        <option value="visit">I visited this place</option>
+        <option value="osm">OpenStreetMap</option>
+      </select>
+    </label>
+    <label id="osm-field">OpenStreetMap reference
+      <input id="osm" autocapitalize="none" spellcheck="false" placeholder="e.g. way/289730185" />
+    </label>
+    <p>Only include public places. Other maps such as Google Maps don’t allow us to reuse their data.</p>
+    <label class="confirmation"><input id="confirmed" type="checkbox" />I used only my visit or OpenStreetMap.</label>
+    <button class="primary" type="submit">Review place</button>
+  </form>
+  <section id="review" hidden>
+    <h3 tabindex="-1">Review your place</h3>
+    <p id="details"></p>
+    <button id="edit">Edit details</button>
+    <h3>Send a request</h3>
+    <p>Review the filled-in form on GitHub before submitting, or copy the request to share with a contributor.</p>
+    <a class="primary" target="_blank" rel="noopener noreferrer">Suggest a place ↗</a>
+    <button id="copy-request">Copy request</button>
+    <h3>Use your fork</h3>
+    <p>In <code>data/places.geojson</code></p>
+    <p id="instruction"></p>
+    <button id="copy-entry">Copy GeoJSON</button>
+    <button id="download">Download places.geojson</button>
+    <textarea hidden readonly aria-label="Select and copy this text"></textarea>
+    <p role="status"></p>
+  </section>
+  <footer>
+    <span id="saved" role="status"></span>
+    <button id="discard">Discard draft</button>
+  </footer>
+</div>

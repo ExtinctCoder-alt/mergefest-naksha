@@ -102,12 +102,23 @@ export function groupPlaces(places: Place[]): PlaceGroup[] {
     .filter((group) => group.places.length > 0);
 }
 
-const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
+export const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
 const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'aliases', 'importance']);
 
 export function isImportance(value: unknown): value is Importance {
   return value === 1 || value === 2 || value === 3;
+}
+
+/** Converts a place name into a lowercase hyphenated id. */
+export function nameToId(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 export function isObject(value: unknown): value is Record<string, unknown> {

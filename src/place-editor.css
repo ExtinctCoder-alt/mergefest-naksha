@@ -1,0 +1,194 @@
+body:has(#place-editor) {
+  --panel: min(380px, 45vw);
+}
+
+body:has(#place-editor) #map {
+  left: var(--panel);
+}
+
+body:has(#place-editor) .legend-card,
+#place-editor [hidden],
+#toggle-sheet {
+  display: none;
+}
+
+#place-editor {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--panel);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+#place-editor header,
+#place-editor footer,
+#place-editor .confirmation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#place-editor header {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+#place-editor h2 {
+  margin: 0 auto 0 0;
+  font-size: 18px;
+  color: var(--navy);
+}
+
+#editor-content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 18px max(16px, env(safe-area-inset-bottom));
+}
+
+#place-editor form,
+#place-editor section#review:not([hidden]) {
+  display: grid;
+  gap: 14px;
+}
+
+#place-editor label,
+#place-editor button,
+#place-editor a {
+  font-weight: 600;
+}
+
+#place-editor :where(input:not([type=checkbox]), select, textarea, button, a) {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px;
+}
+
+#place-editor :is(input, select) {
+  margin: 4px 0 0;
+}
+
+#place-editor input[type=checkbox] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+#place-editor :is(button, a) {
+  color: var(--navy);
+  border-color: currentColor;
+  cursor: pointer;
+  font-size: 14px;
+  text-align: center;
+  text-decoration: none;
+  align-content: center;
+}
+
+#place-editor :is(header, footer) button {
+  flex: none;
+  width: auto;
+  border: none;
+}
+
+#place-editor #close-editor {
+  font-size: 22px;
+  width: 44px;
+}
+
+#place-editor :is(button, a):hover,
+#place-editor input[readonly],
+#place-editor .pin-card,
+#place-editor #details {
+  background: var(--hover);
+}
+
+#place-editor :is(button, a).primary {
+  background: var(--navy);
+  color: var(--surface);
+}
+
+#place-editor :focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
+
+#place-editor :is(.pin-card, #details) {
+  border-radius: 10px;
+  padding: 12px;
+}
+
+#place-editor #details {
+  white-space: pre-line;
+}
+
+#place-editor p,
+#place-editor h3 {
+  margin: 0;
+}
+
+#place-editor :is(p, footer) {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+#place-editor #pin-help {
+  margin: 5px 0 10px;
+}
+
+#place-editor #nearby:not(:empty) {
+  margin-top: 8px;
+}
+
+#place-editor .field-error {
+  display: block;
+  color: var(--event);
+  font-weight: 600;
+}
+
+#place-editor footer {
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+@media (max-width: 700px) {
+  body:has(#place-editor) {
+    --panel: min(56dvh, 520px);
+  }
+
+  body:has(#place-editor.collapsed) {
+    --panel: 62px;
+  }
+
+  body:has(#place-editor) #map {
+    left: 0;
+    bottom: var(--panel);
+  }
+
+  #place-editor {
+    inset: auto 0 0;
+    width: auto;
+    height: var(--panel);
+    border-radius: 16px 16px 0 0;
+  }
+
+  #toggle-sheet {
+    display: block;
+  }
+
+  #place-editor.collapsed #editor-content {
+    display: none;
+  }
+}
