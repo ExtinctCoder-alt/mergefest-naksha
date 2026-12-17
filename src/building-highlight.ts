@@ -346,7 +346,10 @@ function addLayers(map: MapLibreMap): void {
   const layers = map.getStyle().layers;
   const buildings = layers.findLastIndex((l) => l.type === 'fill' && l['source-layer'] === SOURCE_LAYER);
   const above = layers[buildings + 1]?.id;
-  const color = window.matchMedia('(prefers-color-scheme: dark)').matches ? LIGHT_BLUE : NAVY;
+  const isDark =
+    document.documentElement.dataset.theme === 'dark' ||
+    (!document.documentElement.dataset.theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const color = isDark ? LIGHT_BLUE : NAVY;
 
   map.addLayer(
     {

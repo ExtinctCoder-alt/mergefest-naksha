@@ -5,6 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Naksha · IIT Roorkee campus map</title>
     <meta name="description" content="Naksha: an open map of IIT Roorkee, built on OpenStreetMap by students." />
+    <script>
+      try {
+        var t = localStorage.getItem('theme');
+        document.documentElement.dataset.theme =
+          t === 'dark' || t === 'light'
+            ? t
+            : matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="map"></div>
@@ -27,9 +38,12 @@
         <ul id="place-search-results" role="listbox" aria-label="Matching places" hidden></ul>
         <p id="place-search-status" role="status"></p>
       </div>
-      <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
-      <button type="button" id="add-place-button" hidden>Add a place</button>
-      <button type="button" id="print-button">Print</button>
+      <div class="title-card-actions">
+        <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+        <button type="button" id="add-place-button" hidden>Add a place</button>
+        <button type="button" id="print-button">Print</button>
+        <button type="button" id="theme-toggle" class="theme-toggle"></button>
+      </div>
       <div id="place-notice" class="place-notice" role="status" hidden></div>
     </header>
     <div id="map-status" class="map-status" role="status" hidden>

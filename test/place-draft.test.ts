@@ -17,7 +17,12 @@ const draft: PlaceDraft = {
 };
 
 test('a pasted entry matches the canonical file before, between and after existing places', () => {
-  const places = [library, { ...library, properties: { ...library.properties, id: 'sports', osm: 'node/2', aliases: [] } }];
+  const sports: Place = {
+    ...library,
+    properties: { ...library.properties, id: 'sports', name: 'Sports Ground', osm: 'node/2', aliases: [] },
+    geometry: { type: 'Point', coordinates: [77.893, 29.868] },
+  };
+  const places = [library, sports];
   const lines = formatPlaces({ type: 'FeatureCollection', features: places }).split('\n');
   for (const [id, index] of [['arts', 1], ['pool', 2], ['zoo', 3]] as const) {
     const { result } = reviewPlace({ ...draft, id }, places);

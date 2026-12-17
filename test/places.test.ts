@@ -10,6 +10,7 @@ import {
   type Place,
   type PlaceCollection,
 } from '../src/places.ts';
+import { distanceMeters } from '../src/campus.ts';
 
 function place(properties: Record<string, unknown>, coordinates: unknown = [77.8948, 29.8653]) {
   return { type: 'Feature', properties, geometry: { type: 'Point', coordinates } };
@@ -57,9 +58,9 @@ test('accepts optional importance (1, 2, or 3) and rejects invalid values', () =
 
   const errors = validatePlaces(
     collection(
-      place({ ...library, id: 'p-zero', importance: 0 }),
-      place({ ...library, id: 'p-four', importance: 4 }),
-      place({ ...library, id: 'p-str', importance: 'high' }),
+      place({ ...library, id: 'p-zero', importance: 0 }, [77.8948, 29.8653]),
+      place({ ...library, id: 'p-four', importance: 4 }, [77.8948, 29.8663]),
+      place({ ...library, id: 'p-str', importance: 'high' }, [77.8948, 29.8673]),
     ),
   );
   assert.equal(errors.length, 3);
@@ -225,4 +226,63 @@ test('reports the place label when importance is invalid', () => {
   assert.deepEqual(errors, [
     '"sbi": "importance" must be 1 (major landmark), 2 (standard), or 3 (minor).',
   ]);
+});
+
+const spot: [number, number] = [77.8948, 29.8653];
+const north = (metres: number): [number, number] => [spot[0], spot[1] + metres / 111_320];
+
+test('measures distances in metres, with shorter degrees of longitude on campus', () => {
+  assert.ok(Math.abs(distanceMeters(spot, north(100)) - 100) < 0.01);
+  const east = distanceMeters(spot, [spot[0] + 0.001, spot[1]]);
+  assert.ok(Math.abs(east - 111.32 * Math.cos((spot[1] * Math.PI) / 180)) < 0.01);
+});
+
+test('reports two places that use the same OSM feature, however far apart', () => {
+  const errors = validatePlaces(collection(
+    place({ id: 'pool', name: 'Swimming Pool', category: 'sports', osm: 'way/1' }, spot),
+    place({ id: 'iitr-pool', name: 'IITR Pool', category: 'sports', osm: 'way/1' }, north(200)),
+  ));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0]!, /"pool" and "iitr-pool" look like the same place: both use osm "way\/1"/);
+});
+
+test('reports the same name under 100 m, ignoring capitals, spaces and dots', () => {
+  const sbiAt = (metres: number) => validatePlaces(collection(
+    place({ id: 'sbi', name: 'SBI', category: 'services' }, spot),
+    place({ id: 'sbi-atm', name: 's. b. i.', category: 'services' }, north(metres)),
+  ));
+  const near = sbiAt(99);
+  assert.equal(near.length, 1);
+  assert.match(near[0]!, /"sbi" and "sbi-atm" look like the same place: same name, 99 m apart/);
+  assert.deepEqual(sbiAt(101), []);
+});
+
+test('reports any two places under 5 m apart, whatever their names', () => {
+  const pairAt = (metres: number) => validatePlaces(collection(
+    place({ id: 'library', name: 'Library', category: 'academic' }, spot),
+    place({ id: 'canteen', name: 'Canteen', category: 'student-life' }, north(metres)),
+  ));
+  const close = pairAt(4.9);
+  assert.equal(close.length, 1);
+  assert.match(close[0]!, /"library" and "canteen" look like the same place: only 4\.9 m apart/);
+  assert.deepEqual(pairAt(5.1), []);
+});
+
+test('gives one message for a pair that breaks several rules', () => {
+  const errors = validatePlaces(collection(
+    place({ id: 'sac', name: 'SAC', category: 'student-life', osm: 'way/7' }, spot),
+    place({ id: 'student-activity-centre', name: 'S.A.C.', category: 'student-life', osm: 'way/7' }, north(2)),
+  ));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0]!, /"sac" and "student-activity-centre" look like the same place/);
+  assert.match(errors[0]!, /both use osm "way\/7"; same name, 2 m apart; only 2\.0 m apart/);
+});
+
+test('skips the duplicate checks for a place with broken coordinates', () => {
+  const errors = validatePlaces(collection(
+    place({ id: 'library', name: 'Library', category: 'academic' }, spot),
+    place({ id: 'library-copy', name: 'Library', category: 'academic' }, [null, 'x']),
+  ));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0]!, /"coordinates" must be/);
 });

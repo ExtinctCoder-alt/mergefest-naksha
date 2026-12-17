@@ -85,3 +85,11 @@ export function distanceToCampusBoundary(point: LngLat): number {
 export function isOnCampus(point: LngLat): boolean {
   return isInsideCampus(point) || distanceToCampusBoundary(point) <= CAMPUS_EDGE_TOLERANCE_METERS;
 }
+
+/** Distance between two points on campus, in metres. Accurate to well under a metre at this scale. */
+export function distanceMeters([lng1, lat1]: LngLat, [lng2, lat2]: LngLat): number {
+  const midLatitude = ((lat1 + lat2) / 2) * Math.PI / 180;
+  const dx = (lng2 - lng1) * METERS_PER_DEGREE * Math.cos(midLatitude);  
+  const dy = (lat2 - lat1) * METERS_PER_DEGREE;  
+  return Math.hypot(dx, dy);    
+}

@@ -1,4 +1,4 @@
-import { distanceToCampusBoundary, isOnCampus, type LngLat } from './campus.ts';
+import { distanceMeters, distanceToCampusBoundary, isOnCampus, type LngLat } from './campus.ts';
 import { CATEGORIES, isCategory, type Category } from './categories.ts';
 import { parseOpeningHours } from './opening-hours.ts';
 import { normalizePlaceQuery } from './search.ts';
@@ -133,6 +133,43 @@ export function isPlaceId(value: unknown): value is string {
 - Checks parsed places.geojson and returns one message per problem.
 - An empty list means the data is fine.
  */
+
+export const SAME_NAME_RADIUS_METERS = 100;
+export const SAME_SPOT_METERS = 5;
+
+export interface PlaceToCompare {
+  label: string;
+  name: string;
+  osm?: string;
+  coords: LngLat;
+}
+
+/** Returns one message per pair of places that look like the same place. */
+export function findDuplicatePlaces(places: PlaceToCompare[]): string[] {
+  const messages: string[] = [];
+  for (let i = 0; i < places.length; i++) {
+    for (let j = i + 1; j < places.length; j++) {
+      const a = places[i]!;
+      const b = places[j]!;
+      const distance = distanceMeters(a.coords, b.coords);
+      const reasons: string[] = [];
+      if (a.osm !== undefined && a.osm === b.osm) {
+        reasons.push(`both use osm "${a.osm}"`);
+      }
+      if (normalizePlaceQuery(a.name) === normalizePlaceQuery(b.name) && distance < SAME_NAME_RADIUS_METERS) {
+        reasons.push(`same name, ${Math.round(distance)} m apart`);
+      }
+      if (distance < SAME_SPOT_METERS) {
+        reasons.push(`only ${distance.toFixed(1)} m apart`);
+      }
+      if (reasons.length > 0) {
+        messages.push(`${a.label} and ${b.label} look like the same place: ${reasons.join('; ')}.`);
+      }
+    }
+  }
+  return messages;
+}
+
 export function validatePlaces(data: unknown): string[] {
   if (!isObject(data) || data.type !== 'FeatureCollection' || !Array.isArray(data.features)) {
     return ['The file must be a GeoJSON FeatureCollection with a "features" list.'];
@@ -140,10 +177,12 @@ export function validatePlaces(data: unknown): string[] {
 
   const errors: string[] = [];
   const seen = new Set<string>();
+  const toCompare: PlaceToCompare[] = [];
   const aliasOwners = new Map<string, number>();
 
   data.features.forEach((feature: unknown, index: number) => {
     const where = `Feature ${index + 1}`;
+    let isNewId = false;
     if (!isObject(feature) || feature.type !== 'Feature') {
       errors.push(`${where}: must be a GeoJSON Feature.`);
       return;
@@ -162,6 +201,7 @@ export function validatePlaces(data: unknown): string[] {
       errors.push(`${label}: another place already uses this id.`);
     } else {
       seen.add(props.id);
+      isNewId = true;
     }
 
     if (typeof props.name !== 'string' || props.name.trim() === '') {
@@ -237,8 +277,19 @@ export function validatePlaces(data: unknown): string[] {
           : `${label}: is about ${Math.round(distanceToCampusBoundary(coords as LngLat))} m outside the IITR campus.`,
       );
     }
+
+    if (isNewId && typeof props.name === 'string' && props.name.trim() !== '' && Array.isArray(coords)
+      && coords.length === 2 && coords.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+      toCompare.push({
+        label,
+        name: props.name,
+        osm: typeof props.osm === 'string' ? props.osm : undefined,
+        coords: coords as LngLat,
+      });
+    }
   });
 
+  errors.push(...findDuplicatePlaces(toCompare));
   return errors;
 }
 

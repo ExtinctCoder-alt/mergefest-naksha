@@ -50,7 +50,45 @@ import {
 } from './map-fallback.ts';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-let isDark = darkQuery.matches;
+let isDark =
+  document.documentElement.dataset.theme === 'dark' ||
+  (!document.documentElement.dataset.theme && darkQuery.matches);
+
+const themeToggle = document.querySelector<HTMLButtonElement>('#theme-toggle')!;
+let onThemeChange: (() => void) | undefined;
+
+function hasSavedTheme(): boolean {
+  try {
+    const saved = localStorage.getItem('theme');
+    return saved === 'dark' || saved === 'light';
+  } catch {
+    return false;
+  }
+}
+
+function syncThemeUi(dark: boolean, persist = false): void {
+  isDark = dark;
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  themeToggle.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  themeToggle.textContent = dark ? '☀️ Light' : '🌙 Dark';
+  if (persist) {
+    try {
+      localStorage.setItem('theme', dark ? 'dark' : 'light');
+    } catch {}
+  }
+}
+
+syncThemeUi(isDark);
+themeToggle.addEventListener('click', () => {
+  syncThemeUi(!isDark, true);
+  onThemeChange?.();
+});
+darkQuery.addEventListener('change', (event) => {
+  if (hasSavedTheme()) return;
+  syncThemeUi(event.matches);
+  onThemeChange?.();
+});
+
 const stressModules = import.meta.glob('../data/stress-places.geojson', {
   eager: true,
   query: '?raw',
@@ -471,8 +509,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     selectPlace(place, searchInput),
   );
 
-  darkQuery.addEventListener('change', (event) => {
-    isDark = event.matches;
+  onThemeChange = () => {
     if (map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
     }
@@ -487,8 +524,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     if (map.getLayer('event-rings')) {
       map.setPaintProperty('event-rings', 'circle-stroke-color', isDark ? '#ffa94d' : '#c2410c');
     }
+    loadCategoryIcons();
     void basemapLoader.load();
-  });
+  };
 
   /** The places that have something on. */
   function eventPlaces(): PlaceCollection {
@@ -547,7 +585,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     back.href = location.pathname;
     back.textContent = 'Back to today';
     note.append(back);
-    listButton.after(note);
+    document.querySelector('.title-card-actions')?.after(note);
   }
 
   const GAP = 8;
