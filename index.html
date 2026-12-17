@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Naksha · IIT Roorkee campus map</title>
+    <meta name="description" content="Naksha: an open map of IIT Roorkee, built on OpenStreetMap by students." />
+    <script>
+      try {
+        var t = localStorage.getItem('theme');
+        document.documentElement.dataset.theme =
+          t === 'dark' || t === 'light'
+            ? t
+            : matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+      } catch {}
+    </script>
+    <script type="module" crossorigin src="/mergefest-naksha/assets/index-PKUgNU7o.js"></script>
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/assets/index-NtwYfycT.css">
+  </head>
+  <body>
+    <div id="map"></div>
+    <header class="title-card">
+      <h1>Naksha</h1>
+      <p>IIT Roorkee campus map · tap a dot to see what it is</p>
+      <div class="place-search">
+        <label for="place-search">Search places</label>
+        <input
+          id="place-search"
+          type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-controls="place-search-results"
+          aria-expanded="false"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Name or nickname"
+        />
+        <ul id="place-search-results" role="listbox" aria-label="Matching places" hidden></ul>
+        <p id="place-search-status" role="status"></p>
+      </div>
+      <div class="title-card-actions">
+        <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+        <button type="button" id="add-place-button" hidden>Add a place</button>
+        <button type="button" id="print-button">Print</button>
+        <button type="button" id="theme-toggle" class="theme-toggle"></button>
+      </div>
+      <div id="place-notice" class="place-notice" role="status" hidden></div>
+    </header>
+    <div id="map-status" class="map-status" role="status" hidden>
+      Background map unavailable. Campus places are still shown. <button id="try-again" type="button">Try again</button>
+    </div>
+    <section id="no-webgl" class="no-webgl" hidden>
+      <h1>Naksha · IIT Roorkee campus map</h1>
+      <p>Interactive maps require WebGL2 in your browser. Here are the campus places:</p>
+      <ul id="places-list"></ul>
+      <div id="no-webgl-place-details" aria-live="polite" hidden></div>
+    </section>
+    <dialog id="place-list" class="place-list"></dialog>
+  </body>
+</html>
