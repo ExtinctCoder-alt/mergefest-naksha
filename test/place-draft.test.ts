@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { newDraft, nearbyPlaces, restoreDraft, reviewPlace, type PlaceDraft } from '../src/place-draft.ts';
+import { newDraft, nearbyPlaces, openDrafts, restoreDraft, reviewPlace, type PlaceDraft } from '../src/place-draft.ts';
 import { formatPlaces, validatePlaces, type Place } from '../src/places.ts';
 
 const library: Place = {
@@ -93,4 +93,84 @@ test('drafts survive reload, ignoring broken data and corrections for a deleted 
   for (const text of ['{', 'null', '{}', JSON.stringify({ ...draft, pin: [1] }), JSON.stringify(newDraft(library))]) {
     assert.equal(restoreDraft(text, []), null);
   }
+});
+
+function memoryStorage() {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => { data.set(key, value); },
+    removeItem: (key: string) => { data.delete(key); },
+  };
+}
+
+test('switching and reloading keep the new place and both corrections independent', () => {
+  const post = { ...library, properties: { ...library.properties, id: 'post-office', name: 'Post Office' } };
+  const db = memoryStorage();
+  const open = () => openDrafts([library, post], () => db);
+  const drafts = open();
+  const correction = { ...newDraft(library), name: 'Library Annex', source: 'osm', confirmed: true };
+  const moved = { ...newDraft(post), pin: draft.pin };
+  drafts.save(draft);
+  drafts.save(correction);
+  const before = [...db.data];
+  assert.equal(drafts.get('post-office'), undefined);
+  assert.deepEqual([...db.data], before);
+  drafts.save(moved);
+  assert.deepEqual(drafts.get(''), draft);
+  assert.deepEqual(drafts.get('library'), correction);
+  drafts.save({ ...draft, id: 'garden' });
+  const restored = open();
+  assert.equal(restored.latest?.id, 'garden');
+  assert.deepEqual(restored.get('post-office'), moved);
+  assert.deepEqual(restored.get('library'), correction);
+  restored.discard('library');
+  const remaining = open();
+  assert.equal(remaining.get('library'), undefined);
+  assert.deepEqual(remaining.get('post-office'), moved);
+  assert.equal(remaining.get('')?.id, 'garden');
+  remaining.discard('');
+  assert.deepEqual(open().latest, moved);
+});
+
+const legacyKey = 'naksha.place-draft.v1';
+const storageKey = 'naksha.place-draft.v2';
+
+test('migration preserves a v1 correction and discard never resurrects it', () => {
+  const db = memoryStorage();
+  const correction = newDraft(library);
+  db.setItem(legacyKey, JSON.stringify(correction));
+  const open = () => openDrafts([library], () => db);
+  assert.deepEqual(open().latest, correction);
+  assert.equal(db.getItem(legacyKey), null);
+  assert.deepEqual(open().get('library'), correction);
+  open().discard('library');
+  assert.equal(open().latest, undefined);
+});
+
+test('failed migration keeps v1 and allows switching in memory even without storage', () => {
+  const db = memoryStorage();
+  db.setItem(legacyKey, JSON.stringify(draft));
+  const fail = () => { throw new Error('Unavailable'); };
+  const drafts = openDrafts([library], () => ({ ...db, setItem: fail }));
+  assert.equal(drafts.available, false);
+  assert.equal(db.getItem(legacyKey), JSON.stringify(draft));
+  drafts.save(newDraft(library));
+  assert.deepEqual(drafts.get(''), draft);
+  const blocked = openDrafts([], fail);
+  blocked.save(draft);
+  assert.equal(blocked.available, false);
+  assert.deepEqual(blocked.get(''), draft);
+  blocked.discard('');
+  assert.equal(blocked.latest, undefined);
+});
+
+test('broken JSON, invalid pins and deleted places do not prevent recovery', () => {
+  const db = memoryStorage();
+  db.setItem(storageKey, '{');
+  const open = () => openDrafts([], () => db);
+  assert.equal(open().latest, undefined);
+  db.setItem(storageKey, JSON.stringify([draft, null, { ...draft, pin: [999, 0] }, newDraft(library)]));
+  assert.deepEqual(open().latest, draft);
 });

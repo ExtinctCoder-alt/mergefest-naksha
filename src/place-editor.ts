@@ -1,12 +1,10 @@
 import { Marker, type Map as MapLibreMap, type MapMouseEvent } from 'maplibre-gl';
 import type { LngLat } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
-import { nearbyPlaces, newDraft, restoreDraft, reviewPlace, type PlaceDraft } from './place-draft.ts';
+import { nearbyPlaces, newDraft, openDrafts, reviewPlace, type PlaceDraft } from './place-draft.ts';
 import { nameToId, type Place } from './places.ts';
 import markup from './place-editor.html?raw';
 import './place-editor.css';
-
-const storageKey = 'naksha.place-draft.v1';
 
 export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () => void): void {
   const editor = document.createElement('aside');
@@ -43,14 +41,16 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
     };
   }
 
-  function save(discard = false): void {
-    try {
-      if (discard) localStorage.removeItem(storageKey);
-      else localStorage.setItem(storageKey, JSON.stringify(draft()));
-      saved.textContent = discard ? 'Draft discarded' : 'Saved on this device';
-    } catch {
-      saved.textContent = 'Storage unavailable. Keep this tab open.';
-    }
+  const drafts = openDrafts(places);
+
+  function report(message: string): void {
+    saved.textContent = drafts.available ? message : 'Storage unavailable. Keep this editor open.';
+  }
+
+  function select(originalId: string): void {
+    const restored = drafts.get(originalId);
+    load(restored ?? newDraft(places.find(p => p.properties.id === originalId)));
+    report(restored ? 'Draft restored' : '');
   }
 
   function showErrors(errors: Partial<Record<keyof PlaceDraft, string>>): void {
@@ -119,11 +119,13 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
 
   function changed(): void {
     if (editor.querySelector('[aria-invalid]')) showErrors(reviewPlace(draft(), places).errors);
-    save();
+    drafts.save(draft());
+    report('Saved on this device');
   }
   form.oninput = event => {
     if (event.target === original) {
-      load(newDraft(places.find(p => p.properties.id === original.value)));
+      select(original.value);
+      return;
     } else if (event.target === name && automaticId) {
       id.value = nameToId(name.value);
     } else if (event.target === id) {
@@ -136,6 +138,7 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
   };
 
   function drop(point: LngLat): void {
+    if (pin && pin[0] === point[0] && pin[1] === point[1]) return;
     position(point);
     changed();
   }
@@ -205,8 +208,9 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
     name.focus();
   };
   get('#discard').onclick = () => {
-    load(newDraft());
-    save(true);
+    drafts.discard(original.value);
+    select(original.value);
+    report('Draft discarded');
     original.focus();
   };
 
@@ -225,13 +229,6 @@ export function openPlaceEditor(map: MapLibreMap, places: Place[], onClose: () =
   }
   get('#close-editor').onclick = close;
   document.addEventListener('keydown', escape);
-  let restored = null;
-  try {
-    restored = restoreDraft(localStorage.getItem(storageKey) ?? 'null', places);
-    if (restored) saved.textContent = 'Draft restored';
-  } catch {
-    saved.textContent = 'Storage unavailable. Keep this tab open.';
-  }
-  load(restored ?? newDraft());
+  select(drafts.latest?.original ?? '');
   original.focus();
 }

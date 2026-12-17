@@ -36,6 +36,7 @@ import { osmUrl } from './osm.ts';
 import { resolvePlaceId } from './place-ids.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
+import { buildReportIssueUrl } from './report-issue.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { setUpPrint } from './print.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
@@ -135,6 +136,7 @@ const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
+let fallbackHoursTimer: number | undefined;
 
 function showPlaceNotFound(id: string): void {
   placeNotice.replaceChildren();
@@ -178,6 +180,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   noWebgl.hidden = false;
   positionBelowTitleCard();
 
+  const placeButtons = new Map<string, HTMLButtonElement>();
   let lastFallbackHash = window.location.hash;
   const openFallbackPlace = (place: Place, updateHistory = true): void => {
     hidePlaceNotFound();
@@ -188,6 +191,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         lastFallbackHash = window.location.hash;
       }
     }
+    const button = placeButtons.get(place.properties.id)!;
+    button.after(placeDetails);
     showPlaceDetails(place);
   };
 
@@ -196,6 +201,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = name;
+    placeButtons.set(place.properties.id, button);
     button.addEventListener('click', () => openFallbackPlace(place));
     const item = document.createElement('li');
     item.append(button);
@@ -779,24 +785,38 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       root.append(link);
     }
     const schedule = opening_hours ? parseOpeningHours(opening_hours) : null;
-    if (!schedule) return { element: root };
+    let cleanup: (() => void) | undefined;
 
-    const hours = document.createElement('p');
-    hours.className = 'place-hours';
-    const updateStatus = () => {
-      const status = getOpeningStatus(schedule, new Date());
-      hours.textContent = status.text;
-      hours.dataset.state = status.isOpen ? 'open' : 'closed';
-    };
-    updateStatus();
-    root.append(hours);
+    if (schedule) {
+      const hours = document.createElement('p');
+      hours.className = 'place-hours';
+      const updateStatus = () => {
+        const status = getOpeningStatus(schedule, new Date());
+        hours.textContent = status.text;
+        hours.dataset.state = status.isOpen ? 'open' : 'closed';
+      };
+      updateStatus();
+      root.append(hours);
 
-    const intervalId = window.setInterval(updateStatus, 15_000);
-    return { element: root, cleanup: () => window.clearInterval(intervalId) };
+      const intervalId = window.setInterval(updateStatus, 15_000);
+      cleanup = () => window.clearInterval(intervalId);
+    }
+
+    root.append(createReportLink(place));
+
+    return { element: root, cleanup };
   }
 }
 
-let fallbackHoursTimer: number | undefined;
+function createReportLink(place: Place): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.className = 'place-report';
+  link.href = buildReportIssueUrl(place);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Something wrong here? (GitHub ↗)';
+  return link;
+}
 
 function showPlaceDetails(place: Place): void {
   const { label } = CATEGORIES[place.properties.category];
@@ -806,6 +826,7 @@ function showPlaceDetails(place: Place): void {
     fallbackHoursTimer = undefined;
   }
   const title = document.createElement('h2');
+  title.tabIndex = -1;
   title.textContent = place.properties.name;
   const category = document.createElement('p');
   category.textContent = label;
@@ -835,7 +856,12 @@ function showPlaceDetails(place: Place): void {
     placeDetails.append(hours);
     fallbackHoursTimer = window.setInterval(updateStatus, 15_000);
   }
+
+  placeDetails.append(createReportLink(place));
+
   placeDetails.hidden = false;
+  title.focus({ preventScroll: true });
+  placeDetails.scrollIntoView({ block: placeDetails.offsetHeight > noWebgl.clientHeight ? 'start' : 'nearest' });
 }
 
 function renderLegend(): void {

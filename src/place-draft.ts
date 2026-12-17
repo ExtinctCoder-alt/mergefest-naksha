@@ -31,15 +31,77 @@ export function newDraft(place?: Place): PlaceDraft {
 
 export function restoreDraft(text: string, places: Place[]): PlaceDraft | null {
   try {
-    const d = JSON.parse(text);
-    if (!d || !['original', 'name', 'id', 'category', 'source', 'osm'].every(key => typeof d[key] === 'string')) return null;
-    if (typeof d.confirmed !== 'boolean' || (d.original && !places.some(p => p.properties.id === d.original))) return null;
-    if (d.pin !== null && !(Array.isArray(d.pin) && d.pin.length === 2 && d.pin.every(Number.isFinite)
-      && Math.abs(d.pin[0]) <= 180 && Math.abs(d.pin[1]) <= 90)) return null;
-    return d;
+    return validDraft(JSON.parse(text), places);
   } catch {
     return null;
   }
+}
+
+function validDraft(d: any, places: Place[]): PlaceDraft | null {
+  if (!d || !['original', 'name', 'id', 'category', 'source', 'osm'].every(key => typeof d[key] === 'string')) return null;
+  if (typeof d.confirmed !== 'boolean' || (d.original && !places.some(p => p.properties.id === d.original))) return null;
+  if (d.pin !== null && !(Array.isArray(d.pin) && d.pin.length === 2 && d.pin.every(Number.isFinite)
+    && Math.abs(d.pin[0]) <= 180 && Math.abs(d.pin[1]) <= 90)) return null;
+  return d;
+}
+
+const storageKey = 'naksha.place-draft.v2';
+const legacyKey = 'naksha.place-draft.v1';
+
+type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export function openDrafts(places: Place[], storage: () => DraftStorage = () => localStorage) {
+  // The empty original belongs to the new place, even as its editable ID changes.
+  // Map insertion order keeps the most recently edited draft last.
+  const drafts = new Map<string, PlaceDraft>();
+  let available = true;
+  let store: DraftStorage | undefined;
+
+  function persist(): void {
+    if (!store) return;
+    try {
+      store.setItem(storageKey, JSON.stringify([...drafts.values()]));
+      available = true;
+    } catch {
+      available = false;
+    }
+  }
+
+  try {
+    const db = storage();
+    const raw = db.getItem(storageKey);
+    const legacy = raw === null ? restoreDraft(db.getItem(legacyKey) ?? 'null', places) : null;
+    store = db;
+    if (legacy) {
+      drafts.set(legacy.original, legacy);
+      persist();
+      if (available) db.removeItem(legacyKey);
+    } else if (raw) {
+      const entries = JSON.parse(raw);
+      if (Array.isArray(entries)) {
+        for (const entry of entries) {
+          const draft = validDraft(entry, places);
+          if (draft) drafts.set(draft.original, draft);
+        }
+      }
+    }
+  } catch {
+    available = false;
+  }
+
+  return {
+    get available() { return available; },
+    get latest() { return [...drafts.values()].at(-1); },
+    get(original: string) { return drafts.get(original); },
+    save(draft: PlaceDraft) {
+      drafts.delete(draft.original);
+      drafts.set(draft.original, draft);
+      persist();
+    },
+    discard(original: string) {
+      if (drafts.delete(original)) persist();
+    },
+  };
 }
 
 export function nearbyPlaces(draft: PlaceDraft, places: Place[]): Place[] {
