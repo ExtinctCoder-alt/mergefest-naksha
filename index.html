@@ -11,7 +11,24 @@
     <header class="title-card">
       <h1>Naksha</h1>
       <p>IIT Roorkee campus map · tap a dot to see what it is</p>
+      <div class="place-search">
+        <label for="place-search">Search places</label>
+        <input
+          id="place-search"
+          type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-controls="place-search-results"
+          aria-expanded="false"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Name or nickname"
+        />
+        <ul id="place-search-results" role="listbox" aria-label="Matching places" hidden></ul>
+        <p id="place-search-status" role="status"></p>
+      </div>
       <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+      <button type="button" id="print-button">Print</button>
     </header>
     <div id="map-status" class="map-status" role="status" hidden>
       Background map unavailable. Campus places are still shown. <button id="try-again" type="button">Try again</button>

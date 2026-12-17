@@ -3,3 +3,5 @@ dist/
 public/map/
 *.log
 .DS_Store
+
+data/stress-places.geojson

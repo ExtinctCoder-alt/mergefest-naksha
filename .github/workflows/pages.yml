@@ -6,20 +6,17 @@ on:
   schedule:
     - cron: '23 3 * * 0'
   workflow_dispatch:
-  workflow_run:
-    workflows: [PR preview deploy]
-    types: [completed]
 
 permissions:
   contents: read
 
+# Shared with PR preview deploy, because both push to gh-pages.
 concurrency:
-  group: publish-pages
+  group: gh-pages
   cancel-in-progress: false
 
 jobs:
-  build:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+  publish:
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -66,42 +63,9 @@ jobs:
           gh release create "basemap-v1-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" map.tar.gz \
             --target "$GITHUB_SHA" --prerelease --latest=false --title "Campus tiles $(date -u +%F)"
 
-      - name: Check for a preview branch
-        id: previews
-        run: |
-          previews=$(git ls-remote --heads origin gh-pages)
-          if [[ -n "$previews" ]]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Read existing PR previews as static files
-        if: steps.previews.outputs.available == 'true'
-        uses: actions/checkout@v7
+      - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
         with:
-          ref: gh-pages
-          path: previews
-          persist-credentials: false
-          sparse-checkout: /pr-*/
-          sparse-checkout-cone-mode: false
-      - if: steps.previews.outputs.available == 'true'
-        run: |
-          for preview in previews/pr-*/; do
-            [[ "$preview" =~ ^previews/pr-[0-9]+/$ ]] || continue
-            test -z "$(find "$preview" -type l -print -quit)"
-            cp -r "$preview" dist/
-          done
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: dist
-
-  publish:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/deploy-pages@v4
-        id: deployment
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: dist
+          keep_files: true # don't delete the pr-<number>/ previews
+          commit_message: "Publish site from ${{ github.sha }}"

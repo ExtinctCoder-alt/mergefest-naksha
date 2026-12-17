@@ -9,6 +9,7 @@
     "node": ">=22.18"
   },
   "scripts": {
+                    "stress-data":  "node scripts/generate-stress-places.ts",
     "dev": "vite",
     "build": "vite build",
     "build:map": "node scripts/build-map.ts",
@@ -17,7 +18,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
     "check-data": "node scripts/check-data.ts",
-    "fix-data": "node scripts/check-data.ts --fix"
+    "fix-data": "node scripts/check-data.ts --fix",
+    "add-place": "node scripts/add-place.ts"
   },
   "dependencies": {
     "maplibre-gl": "^6.21.0"

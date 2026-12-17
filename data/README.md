@@ -11,11 +11,13 @@
 | `id` | yes | Lowercase words joined by hyphens, unique, e.g. `central-library`. Other apps will link to places by id, so don't rename one once it's merged. |
 | `name` | yes | The full name, as written on the building or the institute website. |
 | `category` | yes | One of the keys in [`src/categories.ts`](../src/categories.ts). |
+| `aliases` | no | Campus nicknames such as `["MGCL"]`. Different places cannot share an alias, even if the spelling uses different case, spaces or dots. |
 | `osm` | no | The matching OpenStreetMap feature: `node/…`, `way/…` or `relation/…`. |
 | `opening_hours` | no | OpenStreetMap opening hours string, e.g. `Mo-Fr 09:00-17:00` or `24/7`. |
+| `importance` | no | Optional label priority from `1` (most prominent, shown from zoom 14) to `3` (shown from zoom 15). When omitted, the category default is used. |
 | `coordinates` | yes | `[longitude, latitude]`. Longitude comes **first** (about 77.89 on campus). |
 
-`npm run check-data` tells you if anything is wrong, and `npm run fix-data` puts the file in its standard layout.
+When adding a new line, the order doesn't matter — `npm run check-data` tells you if anything is wrong, and `npm run fix-data` sorts places by `id` and puts the file in its standard layout.
 
 ## Retiring a place id
 

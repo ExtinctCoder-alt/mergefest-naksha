@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { formatPlaces, groupPlaces, validatePlaces, type Place, type PlaceCollection } from '../src/places.ts';
+import {
+  formatPlaces,
+  groupPlaces,
+  placeImportance,
+  rankPlaces,
+  validatePlaces,
+  type Place,
+  type PlaceCollection,
+} from '../src/places.ts';
 
 function place(properties: Record<string, unknown>, coordinates: unknown = [77.8948, 29.8653]) {
   return { type: 'Feature', properties, geometry: { type: 'Point', coordinates } };
@@ -25,9 +33,65 @@ test('accepts a valid place, with or without an OSM reference', () => {
   assert.deepEqual(validatePlaces(collection(place({ ...library, osm: 'way/289730185' }))), []);
 });
 
+test('accepts optional importance (1, 2, or 3) and rejects invalid values', () => {
+  assert.deepEqual(validatePlaces(collection(place({ ...library, importance: 1 }))), []);
+  assert.deepEqual(validatePlaces(collection(place({ ...library, importance: 3 }))), []);
+
+  const errors = validatePlaces(
+    collection(
+      place({ ...library, id: 'p-zero', importance: 0 }),
+      place({ ...library, id: 'p-four', importance: 4 }),
+      place({ ...library, id: 'p-str', importance: 'high' }),
+    ),
+  );
+  assert.equal(errors.length, 3);
+  errors.forEach((err) => assert.match(err, /"importance" must be 1 \(major landmark\), 2 \(standard\), or 3 \(minor\)/));
+});
+
+test('derives deterministic importance and sort keys from explicit importance or category', () => {
+  const sbi = place({ id: 'sbi', name: 'State Bank of India', category: 'services' }) as unknown as Place;
+  const boostedSbi = place({
+    id: 'sbi',
+    name: 'State Bank of India',
+    category: 'services',
+    importance: 1,
+  }) as unknown as Place;
+  assert.equal(placeImportance(sbi), 3);
+  assert.equal(placeImportance(boostedSbi), 1);
+
+  const ranked = rankPlaces(
+    collection(
+      place({ id: 'sbi', name: 'State Bank of India', category: 'services' }),
+      place({ id: 'rajendra', name: 'Rajendra Bhawan', category: 'bhawan' }),
+      place({ id: 'lhc', name: 'New Lecture Hall Complex', category: 'academic' }),
+    ) as PlaceCollection,
+  );
+  const byId = Object.fromEntries(ranked.features.map((f) => [f.properties.id, f.properties]));
+  assert.ok(byId.lhc!._sortKey < byId.rajendra!._sortKey);
+  assert.ok(byId.rajendra!._sortKey < byId.sbi!._sortKey);
+});
+
 test('rejects something that is not a FeatureCollection', () => {
   assert.equal(validatePlaces([]).length, 1);
   assert.equal(validatePlaces({ type: 'Feature' }).length, 1);
+});
+
+test('accepts, preserves and validates optional aliases', () => {
+  const data = collection(place({ ...library, aliases: ['MGCL', 'Central Lib'] }));
+  assert.deepEqual(validatePlaces(data), []);
+  assert.deepEqual(JSON.parse(formatPlaces(data as PlaceCollection)), data);
+
+  for (const aliases of ['MGCL', [1], [' '], [' . ']]) {
+    assert.match(validatePlaces(collection(place({ ...library, aliases })))[0]!, /alias/);
+  }
+});
+
+test('rejects aliases shared by different places after normalizing them', () => {
+  const data = collection(
+    place({ ...library, aliases: ['MGCL'] }),
+    place({ ...library, id: 'another-library', aliases: ['M. G. C. L.'] }),
+  );
+  assert.match(validatePlaces(data)[0]!, /another place already uses the alias/);
 });
 
 test('rejects duplicate and badly formed ids', () => {
@@ -60,14 +124,35 @@ test('spots swapped coordinates and places off campus', () => {
 
 test('formats one place per line, with rounded coordinates and a fixed key order', () => {
   const data = collection(
-    place({ category: 'academic', name: 'Library', id: 'library' }, [77.89480123456, 29.865321]),
+    place({ category: 'academic', name: 'Library', id: 'library', importance: 2 }, [77.89480123456, 29.865321]),
   ) as PlaceCollection;
   assert.equal(
     formatPlaces(data),
     '{"type": "FeatureCollection", "features": [\n' +
-      '  {"type":"Feature","properties":{"id":"library","name":"Library","category":"academic"},' +
+      '  {"type":"Feature","properties":{"id":"library","name":"Library","category":"academic","importance":2},' +
       '"geometry":{"type":"Point","coordinates":[77.894801,29.865321]}}\n' +
       ']}\n',
+    '"geometry":{"type":"Point","coordinates":[77.894801,29.865321]}}\n' +
+    ']}\n',
+  );
+});
+
+test('sorts places by id in natural order without mutating the input list', () => {
+  const p1 = place({ id: 'gate-10', name: 'Gate 10', category: 'academic' });
+  const p2 = place({ id: 'central-library', name: 'Library', category: 'academic' });
+  const p3 = place({ id: 'gate-2', name: 'Gate 2', category: 'academic' });
+  const data = collection(p1, p2, p3) as PlaceCollection;
+
+  const output = formatPlaces(data);
+  const parsed = JSON.parse(output) as PlaceCollection;
+
+  assert.deepEqual(
+    parsed.features.map((f) => f.properties.id),
+    ['central-library', 'gate-2', 'gate-10'],
+  );
+  assert.deepEqual(
+    data.features.map((f) => f.properties.id),
+    ['gate-10', 'central-library', 'gate-2'],
   );
 });
 
@@ -90,4 +175,11 @@ test('every place in the real data file is in the list exactly once', () => {
   const { features } = JSON.parse(text) as PlaceCollection;
   const listed = groupPlaces(features).flatMap((g) => g.places.map((p) => p.properties.id));
   assert.deepEqual(listed.sort(), features.map((p) => p.properties.id).sort());
+});
+
+test('reports the place label when importance is invalid', () => {
+  const errors = validatePlaces(collection(place({ id: 'sbi', name: 'SBI', category: 'services', importance: 5 })));
+  assert.deepEqual(errors, [
+    '"sbi": "importance" must be 1 (major landmark), 2 (standard), or 3 (minor).',
+  ]);
 });

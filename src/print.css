@@ -1,0 +1,116 @@
+.title-card button + button {
+  margin-left: 8px;
+}
+
+/* Off screen rather than display: none, so that it has a size we can measure. */
+.print-sheet {
+  position: absolute;
+  top: 0;
+  left: -10000px;
+  visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  width: 190mm;
+  min-height: 272mm;
+  background: #fff;
+  color: #000;
+}
+
+.print-title {
+  margin: 0 0 3mm;
+  font-size: 14pt;
+}
+
+/* Takes whatever height the index leaves, but never less than 140mm. */
+.print-map {
+  position: relative;
+  flex: 1 0 140mm;
+  border: 1px solid #000;
+}
+
+/* Absolute, so that the picture's own large size can't stretch the page. */
+.print-map img,
+.print-map svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.print-holder {
+  position: absolute;
+  top: 0;
+  left: -10000px;
+}
+
+.print-index {
+  columns: 4;
+  column-gap: 4mm;
+  margin-top: 3mm;
+  font-size: 8.5pt;
+  line-height: 1.3;
+}
+
+.print-index h3 {
+  margin: 1.5mm 0 0.5mm;
+  font-size: 9pt;
+}
+
+.print-index p {
+  margin: 0;
+  break-inside: avoid;
+}
+
+.print-keep {
+  break-inside: avoid;
+}
+
+.print-footer {
+  margin: 3mm 0 0;
+  font-size: 8pt;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+  }
+
+  html,
+  body {
+    height: auto;
+    background: #fff;
+  }
+
+  /* Only when there is a sheet: without WebGL2 there is none, and this would print a blank page. */
+  body:has(> .print-sheet) > :not(.print-sheet) {
+    display: none !important;
+  }
+
+  .print-sheet {
+    position: static;
+    visibility: visible;
+  }
+}
+
+.print-note {
+  margin: 10mm;
+  text-align: center;
+}
+
+/* The long-index layout: map on page one, index from page two. */
+.print-sheet.two-pages {
+  display: block;
+}
+
+.two-pages .print-map {
+  height: 250mm;
+}
+
+.two-pages .print-index {
+  break-before: page;
+}

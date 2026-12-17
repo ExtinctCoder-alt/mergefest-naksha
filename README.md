@@ -62,9 +62,9 @@ This downloads [Geofabrik's Central Zone extract](https://download.geofabrik.de/
 
 ### Publishing
 
-Set **Settings → Pages → Source** to **GitHub Actions** once. The Publish site workflow builds tiles on first use, on Sundays and on manual runs. It decodes the tiles at every zoom, checks feature counts, five campus landmarks, fonts and a 10 MB limit before publishing. A failed check leaves the deployed site alone.
+The Publish site workflow pushes the built site to the `gh-pages` branch, so keep **Settings → Pages → Source** on that branch. It builds tiles on first use, on Sundays and on manual runs. It decodes the tiles at every zoom, checks feature counts, five campus landmarks, fonts and a 10 MB limit before publishing. A failed check leaves the deployed site alone.
 
-The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The Pages artifact includes the map and the existing `pr-<number>/` previews, which share the site's `map/` directory. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map`.
+The checked `map.tar.gz` is a versioned GitHub prerelease asset. Regular deployments reuse it. The `gh-pages` branch holds the site with its `map/` directory, and the `pr-<number>/` previews, which share that map. Keep generated files out of commits. To inspect an older bundle, extract its archive into `public/` and run `npm run check:map`.
 
 ## Contributing
 

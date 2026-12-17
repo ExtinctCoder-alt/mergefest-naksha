@@ -1,8 +1,9 @@
-// Checks data/places.geojson. Run with `npm run check-data`.
-// With --fix it also rewrites the file in its standard layout (`npm run fix-data`).
+// Checks data/places.geojson, retired place IDs and data/events.json. Run with `npm run check-data`.
+// With --fix it also rewrites places.geojson in its standard layout (`npm run fix-data`).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { checkEvents } from '../src/events.ts';
 import { checkPlaceIdHistory, validateRetiredPlaceIds, type RetiredPlaceIds } from '../src/place-ids.ts';
 import { formatPlaces, validatePlaces, type PlaceCollection } from '../src/places.ts';
 
@@ -64,10 +65,15 @@ if (formatted !== text) {
     writeFileSync(file, formatted);
     console.log('Rewrote data/places.geojson in the standard layout.');
   } else {
-    console.error('data/places.geojson is valid but not in the standard layout. Run `npm run fix-data` and commit the result.');
+    console.error('data/places.geojson is valid but not in the standard layout (places must be sorted by id). Run `npm run fix-data` and commit the result.');
     process.exit(1);
   }
 }
 
 const count = collection.features.length;
 console.log(`data/places.geojson is fine: ${count} places.`);
+
+const eventsPath = 'data/events.json';
+const events = parseJson(readFileSync(new URL(eventsPath, root), 'utf8'), eventsPath);
+reportErrors(eventsPath, checkEvents(events, active));
+console.log(`data/events.json is fine: ${(events as unknown[]).length} events.`);

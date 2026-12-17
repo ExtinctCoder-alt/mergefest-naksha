@@ -1,6 +1,9 @@
 import { isOnCampus, type LngLat } from './campus.ts';
 import { CATEGORIES, isCategory, type Category } from './categories.ts';
 import { parseOpeningHours } from './opening-hours.ts';
+import { normalizePlaceQuery } from './search.ts';
+
+export type Importance = 1 | 2 | 3;
 
 export interface PlaceProperties {
   id: string;
@@ -8,6 +11,8 @@ export interface PlaceProperties {
   category: Category;
   osm?: string;
   opening_hours?: string;
+  aliases?: string[];
+  importance?: Importance;
 }
 
 export interface Place {
@@ -21,9 +26,66 @@ export interface PlaceCollection {
   features: Place[];
 }
 
+export interface RankedPlaceProperties extends PlaceProperties {
+  _importance: Importance;
+  _sortKey: number;
+}
+
+export interface RankedPlace {
+  type: 'Feature';
+  properties: RankedPlaceProperties;
+  geometry: { type: 'Point'; coordinates: LngLat };
+}
+
+export interface RankedPlaceCollection {
+  type: 'FeatureCollection';
+  features: RankedPlace[];
+}
+
 export interface PlaceGroup {
   category: Category;
   places: Place[];
+}
+
+const CATEGORY_DEFAULT_IMPORTANCE: Record<Category, Importance> = {
+  academic: 1,
+  landmark: 1,
+  health: 1,
+  bhawan: 2,
+  'student-life': 2,
+  sports: 2,
+  services: 3,
+};
+
+export function placeImportance(place: Pick<Place, 'properties'>): Importance {
+  return place.properties.importance ?? CATEGORY_DEFAULT_IMPORTANCE[place.properties.category];
+}
+
+export function rankPlaces(collection: PlaceCollection): RankedPlaceCollection {
+  const sorted = [...collection.features].sort((a, b) => {
+    const diff = placeImportance(a) - placeImportance(b);
+    if (diff !== 0) return diff;
+    return a.properties.name.localeCompare(b.properties.name, 'en', { numeric: true, sensitivity: 'base' });
+  });
+
+  const rankById = new Map<string, number>();
+  sorted.forEach((place, index) => rankById.set(place.properties.id, index));
+
+  return {
+    type: 'FeatureCollection',
+    features: collection.features.map((place) => {
+      const importance = placeImportance(place);
+      const rank = rankById.get(place.properties.id) ?? 0;
+      return {
+        ...place,
+        properties: {
+          ...place.properties,
+          _importance: importance,
+          _sortKey: -(4 - importance) * 1000 + rank,
+        },
+      };
+    }),
+  };
 }
 
 /** Groups places by category, in the order of CATEGORIES, with each group sorted by name. */
@@ -42,7 +104,11 @@ export function groupPlaces(places: Place[]): PlaceGroup[] {
 
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
-const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours']);
+const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'aliases', 'importance']);
+
+export function isImportance(value: unknown): value is Importance {
+  return value === 1 || value === 2 || value === 3;
+}
 
 export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -53,8 +119,8 @@ export function isPlaceId(value: unknown): value is string {
 }
 
 /**
- * Checks parsed places.geojson and returns one message per problem.
- * An empty list means the data is fine.
+- Checks parsed places.geojson and returns one message per problem.
+- An empty list means the data is fine.
  */
 export function validatePlaces(data: unknown): string[] {
   if (!isObject(data) || data.type !== 'FeatureCollection' || !Array.isArray(data.features)) {
@@ -63,6 +129,7 @@ export function validatePlaces(data: unknown): string[] {
 
   const errors: string[] = [];
   const seen = new Set<string>();
+  const aliasOwners = new Map<string, number>();
 
   data.features.forEach((feature: unknown, index: number) => {
     const where = `Feature ${index + 1}`;
@@ -109,6 +176,30 @@ export function validatePlaces(data: unknown): string[] {
       }
     }
 
+    if (props.importance !== undefined && !isImportance(props.importance)) {
+      errors.push(`${label}: "importance" must be 1 (major landmark), 2 (standard), or 3 (minor).`);
+    }
+
+    if (props.aliases !== undefined) {
+      if (!Array.isArray(props.aliases)) {
+        errors.push(`${label}: "aliases" must be a list of nonempty strings.`);
+      } else {
+        for (const alias of props.aliases) {
+          const key = typeof alias === 'string' ? normalizePlaceQuery(alias) : '';
+          if (!key) {
+            errors.push(`${label}: each alias must be a nonempty string.`);
+            continue;
+          }
+          const owner = aliasOwners.get(key);
+          if (owner !== undefined && owner !== index) {
+            errors.push(`${label}: another place already uses the alias ${JSON.stringify(alias)}.`);
+          } else {
+            aliasOwners.set(key, index);
+          }
+        }
+      }
+    }
+
     for (const key of Object.keys(props)) {
       if (!KNOWN_PROPERTIES.has(key)) {
         errors.push(`${label}: unknown property "${key}". New properties must be added to src/places.ts first.`);
@@ -141,24 +232,31 @@ export function validatePlaces(data: unknown): string[] {
 }
 
 /**
- * The canonical text of places.geojson: one place per line, so that two pull
- * requests adding different places rarely conflict.
+- The canonical text of places.geojson: one place per line sorted by id,
+- so that two pull requests adding different places rarely conflict.
  */
 export function formatPlaces(collection: PlaceCollection): string {
-  const lines = collection.features.map((f) => {
-    const { id, name, category, osm, opening_hours } = f.properties;
+  const sorted = [...collection.features].sort((a, b) => compareIds(a.properties.id, b.properties.id));
+  const lines = sorted.map((f) => {
+    const { id, name, category, osm, opening_hours, aliases, importance } = f.properties;
     const properties: PlaceProperties = {
       id,
       name,
       category,
       ...(osm ? { osm } : {}),
       ...(opening_hours ? { opening_hours } : {}),
+      ...(aliases ? { aliases } : {}),
+      ...(importance !== undefined ? { importance } : {}),
     };
     const [lng, lat] = f.geometry.coordinates;
     const coordinates = [round(lng), round(lat)];
     return '  ' + JSON.stringify({ type: 'Feature', properties, geometry: { type: 'Point', coordinates } });
   });
   return `{"type": "FeatureCollection", "features": [\n${lines.join(',\n')}\n]}\n`;
+}
+
+function compareIds(a: string, b: string): number {
+  return a.localeCompare(b, 'en', { numeric: true }) || (a < b ? -1 : a > b ? 1 : 0);
 }
 
 // Six decimal places is about 10 cm, more than enough for a building.
