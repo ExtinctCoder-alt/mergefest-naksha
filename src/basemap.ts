@@ -1,5 +1,5 @@
 import type { ExpressionSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
-import { CAMPUS_BOUNDARY, CAMPUS_BOUNDS, TILE_BOUNDS, type LngLat } from './campus.ts';
+import { CAMPUS_BOUNDARY, CAMPUS_BOUNDS, CAMPUS_CENTER, TILE_BOUNDS, type LngLat } from './campus.ts';
 import { backgroundPlaceFilters } from './place-filter.ts';
 import type { Place } from './places.ts';
 
@@ -33,6 +33,17 @@ function outsideCampusMask(): GeoJSONSourceSpecification {
     },
   };
 }
+/** Sample real campus tiles regardless of the user's current viewport. */
+export function campusTileUrls(root: URL): URL[] {
+  const [lng, lat] = CAMPUS_CENTER;
+  return [14, 15].map((zoom) => {
+    const n = 2 ** zoom;
+    const x = Math.floor((lng + 180) / 360 * n);
+    const y = Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) * n / 2);
+    return new URL(`${zoom}/${x}/${y}.pbf`, root);
+  });
+}
+
 export function basemap(root: URL, dark: boolean, places: readonly Place[]): StyleSpecification {
   const { unlisted, poi } = backgroundPlaceFilters(places);
   const color = (day: string, night: string) => dark ? night : day;

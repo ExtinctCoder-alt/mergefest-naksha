@@ -17,7 +17,7 @@ import eventsText from '../data/events.json?raw';
 import placesText from '../data/places.geojson?raw';
 import retiredPlaceIds from '../data/retired-place-ids.json';
 import { highlightBuilding } from './building-highlight.ts';
-import { basemap } from './basemap.ts';
+import { basemap, campusTileUrls } from './basemap.ts';
 import { CAMPUS_CENTER, MAP_BOUNDS } from './campus.ts';
 import { CATEGORIES } from './categories.ts';
 import { eventList } from './event-list.ts';
@@ -41,8 +41,8 @@ import { setUpPrint } from './print.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import {
-  BASEMAP_TIMEOUT,
   BasemapLoader,
+  checkTileAvailability,
   ensurePlaceLayers,
   FALLBACK_STYLE,
   fallbackPlaceNames,
@@ -162,7 +162,6 @@ function prefersReducedMotion(): boolean {
 
 function positionBelowTitleCard(): void {
   const top = `${titleCard.getBoundingClientRect().bottom + 8}px`;
-  status.style.top = top;
   noWebgl.style.top = top;
   noWebgl.style.maxHeight = `calc(100dvh - ${top} - 8px)`;
 }
@@ -380,39 +379,21 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     addPlaces();
     syncFallbackLabels();
+    if (usingRemoteStyle) updateBasemapTheme();
   });
 
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;
   const basemapLoader = new BasemapLoader({
-    async fetchStyle() {
+    async fetchStyle(signal) {
+      await checkTileAvailability(campusTileUrls(mapRoot), signal);
       return basemap(mapRoot, isDark, places.features);
     },
-    applyStyle(style) {
+    async applyStyle(style) {
       usingRemoteStyle = true;
-      return new Promise<void>((resolve, reject) => {
-        const onLoad = () => {
-          if (!usingRemoteStyle || !map.getSource('openmaptiles')) return;
-          map.off('idle', onLoad);
-          clearTimeout(timer);
-          const hasData = ['road', 'building', 'path', 'gate', 'landcover', 'poi'].some(
-            (sourceLayer) => map.querySourceFeatures('openmaptiles', { sourceLayer }).length > 0,
-          );
-          if (hasData) resolve();
-          else reject(new Error('No campus tiles loaded'));
-        };
-        const timer = setTimeout(() => {
-          map.off('idle', onLoad);
-          reject(new Error('Background style application timed out'));
-        }, BASEMAP_TIMEOUT);
-        map.on('idle', onLoad);
-        try {
-          map.setStyle(style, { diff: false });
-        } catch (error) {
-          clearTimeout(timer);
-          map.off('idle', onLoad);
-          reject(error);
-        }
-      });
+      // The tile requests have already proved the service is available. Do
+      // not wait for a render frame (which can pause in a background tab).
+      // The style.load listener installs the places when MapLibre is ready.
+      map.setStyle(style, { diff: false });
     },
     restoreFallback() {
       if (usingRemoteStyle) {
@@ -421,8 +402,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       }
     },
     setError(visible) {
-      positionBelowTitleCard();
+      if (status.hidden === !visible) return;
       status.hidden = !visible;
+      if (openedPopup?.isOpen()) keepPopupClear(openedPopup);
     },
     setBusy(busy) {
       retryButton.disabled = busy;
@@ -509,6 +491,16 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     selectPlace(place, searchInput),
   );
 
+  // Repaint the existing style instead of replacing the vector source on every theme change.
+  function updateBasemapTheme(): void {
+    for (const layer of basemap(mapRoot, isDark, places.features).layers) {
+      if (!map.getLayer(layer.id) || !('paint' in layer) || !layer.paint) continue;
+      for (const [name, value] of Object.entries(layer.paint)) {
+        map.setPaintProperty(layer.id, name as Parameters<MapLibreMap['setPaintProperty']>[1], value);
+      }
+    }
+  }
+
   onThemeChange = () => {
     if (map.getLayer('background')) {
       map.setPaintProperty('background', 'background-color', isDark ? '#1b222a' : '#e9e6df');
@@ -525,7 +517,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       map.setPaintProperty('event-rings', 'circle-stroke-color', isDark ? '#ffa94d' : '#c2410c');
     }
     loadCategoryIcons();
-    void basemapLoader.load();
+    if (usingRemoteStyle) updateBasemapTheme();
   };
 
   /** The places that have something on. */

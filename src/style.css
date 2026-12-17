@@ -102,27 +102,26 @@ body {
 }
 
 .map-status {
-  position: fixed;
-  z-index: 2;
-  left: 12px;
-  right: 12px;
-  box-sizing: border-box;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow);
-  font-size: 13px;
-}
-
-.map-status button {
+  margin-top: 8px;
+  padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 4px 8px;
-  background: var(--surface);
-  color: var(--navy);
-  font: inherit;
-  cursor: pointer;
+  background: var(--hover);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.map-status:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.title-card .map-status button {
+  flex-shrink: 0;
+  padding: 0 8px;
+  font-size: 12px;
 }
 
 .no-webgl {
