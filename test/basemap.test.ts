@@ -7,7 +7,7 @@ import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import type { Feature, Geometry, LineString, Polygon } from 'geojson';
 import { checkMap } from '../scripts/check-map.ts';
 import { tilePaths, toTileFeature } from '../scripts/map-data.ts';
-import { basemap } from '../src/basemap.ts';
+import { basemap, campusTileUrls } from '../src/basemap.ts';
 import { tileBounds } from '../src/building-highlight.ts';
 import { CAMPUS_BOUNDARY, CAMPUS_CENTER, MAP_BOUNDS, TILE_BOUNDS } from '../src/campus.ts';
 
@@ -55,6 +55,14 @@ test('rejects an incomplete tile grid and a grid that has lost its features', (t
     writeFileSync(file, '');
   }
   assert.throws(() => checkMap(dir), /Zoom 14: expected at least .* building/);
+});
+
+test('the availability samples are distinct campus tiles in the generated tile grid', () => {
+  const root = new URL('https://example.org/mergefest-naksha/map/');
+  const paths = new Set(tilePaths());
+  const samples = campusTileUrls(root).map((url) => url.href.slice(root.href.length));
+  assert.equal(new Set(samples).size, 2);
+  assert.ok(samples.every((path) => paths.has(path)));
 });
 
 test('both themes use local tiles and glyphs under the configured Pages path', () => {

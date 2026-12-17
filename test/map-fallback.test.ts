@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   BASEMAP_TIMEOUT,
   BasemapLoader,
+  checkTileAvailability,
   FALLBACK_STYLE,
   ensurePlaceLayers,
   fallbackPlaceNames,
@@ -21,6 +22,7 @@ function harness(overrides: Partial<ConstructorParameters<typeof BasemapLoader<s
     restoreFallback: () => { state.fallback++; },
     setError: (visible) => { state.errors.push(visible); },
     setBusy: (busy) => { state.busy.push(busy); },
+    retryDelay: false,
     ...overrides,
   });
   return { loader, state };
@@ -93,7 +95,7 @@ test('an older late response cannot overwrite a newer retry', async () => {
   assert.deepEqual(state.applied, ['new']);
 });
 
-test('style application failure and timeout restore fallback', async () => {
+test('a style application failure restores fallback, a timeout does not discard the attempt', async () => {
   const failed = harness({ applyStyle: async () => { throw new Error('invalid style'); } });
   assert.equal(await failed.loader.load(), false);
   assert.deepEqual(failed.state.errors, [true]);
@@ -101,7 +103,50 @@ test('style application failure and timeout restore fallback', async () => {
   const hanging = harness({ styleTimeout: 15, applyStyle: async () => new Promise<void>(() => {}) });
   assert.equal(await hanging.loader.load(), false);
   assert.deepEqual(hanging.state.errors, [true]);
-  assert.ok(hanging.state.fallback >= 2);
+  assert.equal(hanging.state.fallback, 1);
+});
+
+test('one successful tile is enough even while another hangs or fails', async () => {
+  const urls = [new URL('https://example.test/14.pbf'), new URL('https://example.test/15.pbf')];
+  const signal = new AbortController().signal;
+  const tile = () => new Response(new Uint8Array([26, 1, 0]));
+  await checkTileAvailability(urls, signal, async (url) =>
+    String(url).endsWith('14.pbf') ? new Promise<Response>(() => {}) : tile());
+  await checkTileAvailability(urls, signal, async (url) =>
+    String(url).endsWith('14.pbf') ? new Response('', { status: 404 }) : tile());
+  await assert.rejects(checkTileAvailability(urls, signal, async () => new Response('', { status: 404 })));
+  await assert.rejects(checkTileAvailability(urls, signal, async () =>
+    new Response('<html>Not a tile</html>', { headers: { 'content-type': 'text/html' } })));
+});
+
+test('a request that finishes after the warning automatically clears it', async () => {
+  let complete!: (style: string) => void;
+  const { loader, state } = harness({
+    requestTimeout: 10,
+    fetchStyle: () => new Promise<string>((resolve) => { complete = resolve; }),
+  });
+  assert.equal(await loader.load(), false);
+  assert.deepEqual(state.errors, [true]);
+  assert.equal(state.fallback, 1);
+  complete('late tiles');
+  await tick();
+  assert.deepEqual(state.applied, ['late tiles']);
+  assert.deepEqual(state.errors, [true, false]);
+});
+
+test('a failed tile request is retried automatically and recovers without a click', async () => {
+  let requests = 0;
+  const { loader, state } = harness({
+    retryDelay: 10,
+    fetchStyle: async () => {
+      if (++requests === 1) throw new Error('Blocked');
+      return 'recovered';
+    },
+  });
+  assert.equal(await loader.load(), false);
+  await tick(30);
+  assert.deepEqual(state.errors, [true, false]);
+  assert.deepEqual(state.applied, ['recovered']);
 });
 
 test('fallback labels use local system fonts and missing tile events are not global failures', () => {
@@ -111,6 +156,10 @@ test('fallback labels use local system fonts and missing tile events are not glo
   assert.match(main, /if \(usingRemoteStyle\)\s*\{\s*layers\.push/);
   assert.doesNotMatch(css, /\.fallback-label[^}]*font-family:\s*['"]Noto Sans/i);
   assert.doesNotMatch(main, /map\.on\(['"]error['"]/);
+  const loader = main.slice(main.indexOf('const basemapLoader'), main.indexOf('retryButton.addEventListener'));
+  assert.doesNotMatch(loader, /['"]idle['"]|querySourceFeatures/);
+  const theme = main.slice(main.indexOf('onThemeChange = () =>'), main.indexOf('function eventPlaces'));
+  assert.doesNotMatch(theme, /basemapLoader\.load\(|map\.setStyle\(/);
   assert.match(main, /ensurePlaceLayers\(/);
   assert.equal((main.match(/map\.on\('click', 'places'/g) ?? []).length, 1);
   assert.equal((main.match(/map\.on\('mouseenter', 'places'/g) ?? []).length, 1);
