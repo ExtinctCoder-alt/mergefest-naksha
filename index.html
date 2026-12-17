@@ -16,14 +16,18 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/assets/index-PKUgNU7o.js"></script>
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/assets/index-NtwYfycT.css">
+    <script type="module" crossorigin src="/mergefest-naksha/assets/index-B_xmLR6N.js"></script>
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/assets/index-L36GWOFd.css">
   </head>
   <body>
     <div id="map"></div>
     <header class="title-card">
       <h1>Naksha</h1>
       <p>IIT Roorkee campus map · tap a dot to see what it is</p>
+      <div id="map-status" class="map-status" role="status" hidden>
+        <span>Background map unavailable. Campus places are still shown.</span>
+        <button id="try-again" type="button">Try again</button>
+      </div>
       <div class="place-search">
         <label for="place-search">Search places</label>
         <input
@@ -48,9 +52,6 @@
       </div>
       <div id="place-notice" class="place-notice" role="status" hidden></div>
     </header>
-    <div id="map-status" class="map-status" role="status" hidden>
-      Background map unavailable. Campus places are still shown. <button id="try-again" type="button">Try again</button>
-    </div>
     <section id="no-webgl" class="no-webgl" hidden>
       <h1>Naksha · IIT Roorkee campus map</h1>
       <p>Interactive maps require WebGL2 in your browser. Here are the campus places:</p>
