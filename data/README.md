@@ -33,6 +33,11 @@ Keep the `id` when you change a place's name or coordinates. If you need to corr
 Keep retired ids in the file permanently. A replacement can point to another retired id if it was renamed later. The chain must end at a current place or a recorded removal. The map's `resolvePlaceId` follows the chain and returns `undefined` for a removal or an unknown id.
 
 `npm run check-data` validates both files offline. In pull requests, CI also compares the merged data with the base branch snapshot to catch ids and retirement entries that disappear. To run that comparison locally, use `npm run check-data -- --base <git-ref>` with the base snapshot available in your checkout.
+## Campus outline
+
+[`campus-boundary.json`](campus-boundary.json) stores IIT Roorkee's campus outline as GeoJSON. It follows the ordered nodes of [OpenStreetMap way 52435788](https://www.openstreetmap.org/way/52435788), fetched with the OSM API's `way/{id}/full.json` endpoint. The map uses this polygon for place validation and to fade the area outside the campus. Places up to 15 m outside the line are accepted for gates; farther outside points are reported with their approximate distance in metres.
+
+To refresh the outline from OpenStreetMap, run `npm run update-campus-boundary` from the repository root. Review the GeoJSON diff and check the map before committing. The updater needs an internet connection. The source data is © OpenStreetMap contributors and available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 
 ## Where the data may come from
 

@@ -28,6 +28,24 @@ test('the real data file is valid and in the standard layout', () => {
   assert.equal(formatPlaces(data), text);
 });
 
+test('the campus outline is a closed polygon from the documented OSM way', () => {
+  const text = readFileSync(new URL('../data/campus-boundary.json', import.meta.url), 'utf8');
+  const data = JSON.parse(text);
+  assert.equal(data.features[0].properties.osm, 'way/52435788');
+  const ring = data.features[0].geometry.coordinates[0];
+  assert.ok(ring.length > 4);
+  assert.deepEqual(ring[0], ring.at(-1));
+});
+
+test('shows the mapped Main Gate as a validated place', () => {
+  const text = readFileSync(new URL('../data/places.geojson', import.meta.url), 'utf8');
+  const data = JSON.parse(text) as PlaceCollection;
+  const mainGate = data.features.find(({ properties }) => properties.id === 'main-gate');
+  assert.ok(mainGate);
+  assert.equal(mainGate.properties.osm, 'node/2696640220');
+  assert.deepEqual(validatePlaces(collection(mainGate)), []);
+});
+
 test('accepts a valid place, with or without an OSM reference', () => {
   assert.deepEqual(validatePlaces(collection(place(library))), []);
   assert.deepEqual(validatePlaces(collection(place({ ...library, osm: 'way/289730185' }))), []);
@@ -120,6 +138,31 @@ test('spots swapped coordinates and places off campus', () => {
   assert.match(swapped[0]!, /swapped/);
   const delhi = validatePlaces(collection(place(library, [77.209, 28.6139])));
   assert.match(delhi[0]!, /outside the IITR campus/);
+  assert.match(delhi[0]!, /about \d+ m outside/);
+});
+
+test('uses the campus outline for nearby places and gate tolerance', () => {
+  const inside = validatePlaces(collection(place(library, [77.896574, 29.864672])));
+  assert.deepEqual(inside, []);
+
+  // The issue's Roorkee Roadways bus stand example sits outside the campus.
+  const busStand = validatePlaces(collection(place(library, [77.8890898, 29.864285])));
+  assert.match(busStand[0]!, /about 120 m outside the IITR campus/);
+
+  // The main gate is roughly 11 m outside the OSM line; the 15 m allowance
+  // keeps it usable. Century Gate is an OSM node on the outline itself.
+  const mainGate = validatePlaces(collection(place(library, [77.8893531, 29.865426])));
+  assert.deepEqual(mainGate, []);
+  const centuryGate = validatePlaces(collection(place(library, [77.8901867, 29.8686858])));
+  assert.deepEqual(centuryGate, []);
+
+  // A point just beyond the southeast corner stays within the gate allowance.
+  const nearCorner = validatePlaces(collection(place(library, [77.9030635, 29.8597175])));
+  assert.deepEqual(nearCorner, []);
+
+  // The inward bend leaves a false-positive pocket inside the old rectangle.
+  const inwardBend = validatePlaces(collection(place(library, [77.901, 29.862])));
+  assert.match(inwardBend[0]!, /outside the IITR campus/);
 });
 
 test('formats one place per line, with rounded coordinates and a fixed key order', () => {

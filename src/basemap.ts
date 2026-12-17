@@ -1,8 +1,38 @@
-import type { ExpressionSpecification, StyleSpecification } from 'maplibre-gl';
-import { TILE_BOUNDS } from './campus.ts';
+import type { ExpressionSpecification, GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl';
+import { CAMPUS_BOUNDARY, CAMPUS_BOUNDS, TILE_BOUNDS, type LngLat } from './campus.ts';
 import { backgroundPlaceFilters } from './place-filter.ts';
 import type { Place } from './places.ts';
 
+function signedArea(ring: LngLat[]): number {
+  let area = 0;
+  for (let i = 1; i < ring.length; i++) {
+    area += ring[i - 1]![0] * ring[i]![1] - ring[i]![0] * ring[i - 1]![1];
+  }
+  return area / 2;
+}
+
+function outsideCampusMask(): GeoJSONSourceSpecification {
+  // The map can pan beyond the campus bounds. Keep the mask extent much larger
+  // than any reachable viewport so its outer edge never appears on screen.
+  const padding = 2;
+  const outer: LngLat[] = [
+    [CAMPUS_BOUNDS.west - padding, CAMPUS_BOUNDS.south - padding],
+    [CAMPUS_BOUNDS.east + padding, CAMPUS_BOUNDS.south - padding],
+    [CAMPUS_BOUNDS.east + padding, CAMPUS_BOUNDS.north + padding],
+    [CAMPUS_BOUNDS.west - padding, CAMPUS_BOUNDS.north + padding],
+    [CAMPUS_BOUNDS.west - padding, CAMPUS_BOUNDS.south - padding],
+  ];
+  const campusHole = [...CAMPUS_BOUNDARY];
+  if (Math.sign(signedArea(campusHole)) === Math.sign(signedArea(outer))) campusHole.reverse();
+  return {
+    type: 'geojson',
+    data: {
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'Polygon', coordinates: [outer, campusHole] },
+    },
+  };
+}
 export function basemap(root: URL, dark: boolean, places: readonly Place[]): StyleSpecification {
   const { unlisted, poi } = backgroundPlaceFilters(places);
   const color = (day: string, night: string) => dark ? night : day;
@@ -23,6 +53,15 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
     version: 8,
     glyphs: root.href + 'fonts/{fontstack}/{range}.pbf',
     sources: {
+      'campus-mask': outsideCampusMask(),
+      'campus-outline': {
+        type: 'geojson',
+        data: {
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'LineString', coordinates: CAMPUS_BOUNDARY },
+        },
+      },
       [source]: {
         type: 'vector',
         tiles: [root.href + '{z}/{x}/{y}.pbf'],
@@ -73,6 +112,21 @@ export function basemap(root: URL, dark: boolean, places: readonly Place[]): Sty
         paint: {
           'fill-color': color('#ded9d1', '#354555'),
           'fill-outline-color': color('#c0b9ad', '#526475'),
+        },
+      },
+      {
+        id: 'outside-campus', type: 'fill', source: 'campus-mask',
+        paint: {
+          'fill-color': color('#f5f3ed', '#17242e'),
+          'fill-opacity': 0.38,
+        },
+      },
+      {
+        id: 'campus-outline', type: 'line', source: 'campus-outline',
+        paint: {
+          'line-color': color('#60736b', '#d8c69f'),
+          'line-opacity': 0.8,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 18, 2.5],
         },
       },
       {

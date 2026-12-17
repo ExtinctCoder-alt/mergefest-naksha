@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
-import type { Geometry } from 'geojson';
+import type { Feature, Geometry, LineString, Polygon } from 'geojson';
 import { checkMap } from '../scripts/check-map.ts';
 import { tilePaths, toTileFeature } from '../scripts/map-data.ts';
 import { basemap } from '../src/basemap.ts';
 import { tileBounds } from '../src/building-highlight.ts';
-import { CAMPUS_CENTER, MAP_BOUNDS, TILE_BOUNDS } from '../src/campus.ts';
+import { CAMPUS_BOUNDARY, CAMPUS_CENTER, MAP_BOUNDS, TILE_BOUNDS } from '../src/campus.ts';
 
 function feature(geometry: Geometry, tags: Record<string, string>) {
   return toTileFeature({ type: 'Feature', geometry, properties: { '@type': 'way', '@id': 42, ...tags } });
@@ -73,6 +73,37 @@ test('both themes use local tiles and glyphs under the configured Pages path', (
     assert.match(source.attribution!, /OpenStreetMap contributors/);
     assert.ok(style.layers.some(l => 'source-layer' in l && l['source-layer'] === 'building'));
     assert.doesNotMatch(JSON.stringify(style), /openfreemap/i);
+
+    const mask = style.sources['campus-mask'];
+    assert.equal(mask?.type, 'geojson');
+    if (mask?.type !== 'geojson') throw new Error('Campus mask must be GeoJSON');
+    const maskFeature = mask.data as Feature<Polygon>;
+    assert.equal(maskFeature.geometry.type, 'Polygon');
+    assert.equal(maskFeature.geometry.coordinates.length, 2, 'the campus outline must remain a clear hole');
+    const outer = maskFeature.geometry.coordinates[0]!;
+    assert.ok(Math.min(...outer.map(([lng]) => lng!)) < MAP_BOUNDS[0][0] - 1.9);
+    assert.ok(Math.max(...outer.map(([lng]) => lng!)) > MAP_BOUNDS[1][0] + 1.9);
+    assert.ok(Math.min(...outer.map(([, lat]) => lat!)) < MAP_BOUNDS[0][1] - 1.9);
+    assert.ok(Math.max(...outer.map(([, lat]) => lat!)) > MAP_BOUNDS[1][1] + 1.9);
+    const layerIndex = (id: string) => style.layers.findIndex((layer) => layer.id === id);
+    assert.ok(layerIndex('buildings') < layerIndex('outside-campus'));
+    assert.ok(layerIndex('outside-campus') < layerIndex('campus-outline'));
+    assert.ok(layerIndex('campus-outline') < layerIndex('road-names'));
+    assert.ok(layerIndex('outside-campus') < layerIndex('path-names'));
+    assert.ok(layerIndex('outside-campus') < layerIndex('road-names'));
+
+    const roadNames = style.layers.find((layer) => layer.id === 'road-names');
+    assert.ok(roadNames && 'source-layer' in roadNames);
+    assert.equal(roadNames['source-layer'], 'road');
+    assert.deepEqual(roadNames.filter, ['has', 'name']);
+    assert.equal(roadNames.minzoom, 15);
+
+    const outline = style.sources['campus-outline'];
+    assert.equal(outline?.type, 'geojson');
+    if (outline?.type !== 'geojson') throw new Error('Campus outline must be GeoJSON');
+    const outlineFeature = outline.data as Feature<LineString>;
+    assert.equal(outlineFeature.geometry.type, 'LineString');
+    assert.deepEqual(outlineFeature.geometry.coordinates, CAMPUS_BOUNDARY);
   }
 });
 

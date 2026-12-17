@@ -19,7 +19,8 @@
     "test": "node --test \"test/*.test.ts\"",
     "check-data": "node scripts/check-data.ts",
     "fix-data": "node scripts/check-data.ts --fix",
-    "add-place": "node scripts/add-place.ts"
+    "add-place": "node scripts/add-place.ts",
+    "update-campus-boundary": "node scripts/update-campus-boundary.ts"
   },
   "dependencies": {
     "maplibre-gl": "^6.21.0"

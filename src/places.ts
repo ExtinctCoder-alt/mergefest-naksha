@@ -1,4 +1,4 @@
-import { isOnCampus, type LngLat } from './campus.ts';
+import { distanceToCampusBoundary, isOnCampus, type LngLat } from './campus.ts';
 import { CATEGORIES, isCategory, type Category } from './categories.ts';
 import { parseOpeningHours } from './opening-hours.ts';
 import { normalizePlaceQuery } from './search.ts';
@@ -234,7 +234,7 @@ export function validatePlaces(data: unknown): string[] {
       errors.push(
         flipped
           ? `${label}: longitude and latitude are swapped. GeoJSON puts longitude (about 77.89) first.`
-          : `${label}: is outside the IITR campus.`,
+          : `${label}: is about ${Math.round(distanceToCampusBoundary(coords as LngLat))} m outside the IITR campus.`,
       );
     }
   });
