@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fullPopupShift, popupShift, type ScreenRect } from '../src/popup-placement.ts';
+import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH, type ScreenRect } from '../src/popup-placement.ts';
 
 function move(box: ScreenRect, shift: [number, number] | undefined): ScreenRect {
   assert.ok(shift);
@@ -71,6 +71,34 @@ test('a taller popup can fit between the title and legend when made narrower', (
   const narrow = { left: 433, right: 597, top: 100, bottom: 310 };
   const shift = fullPopupShift(narrow, covers, viewport);
   assertClear(move(narrow, shift), covers, viewport);
+});
+
+test('restores the normal popup width after the legend collapses or the viewport grows', () => {
+  let width = POPUP_WIDTH;
+  let available = 170;
+  const setWidth = (next: number) => { width = next; };
+  const measure = (fullOnly: boolean): [number, number] | undefined =>
+    width <= available || !fullOnly ? [0, 0] : undefined;
+
+  assert.deepEqual(fitPopupWidth(setWidth, measure), [0, 0]);
+  assert.equal(width, 164);
+  // Another check in the same cramped layout keeps the readable narrow width.
+  assert.deepEqual(fitPopupWidth(setWidth, measure), [0, 0]);
+  assert.equal(width, 164);
+
+  available = POPUP_WIDTH;
+  assert.deepEqual(fitPopupWidth(setWidth, measure), [0, 0]);
+  assert.equal(width, POPUP_WIDTH);
+});
+
+test('keeps the widest readable heading if no width can fit the entire popup', () => {
+  let width = POPUP_WIDTH;
+  const shift = fitPopupWidth(
+    (next) => { width = next; },
+    (fullOnly) => !fullOnly && width <= 200 ? [5, 10] : undefined,
+  );
+  assert.deepEqual(shift, [5, 10]);
+  assert.equal(width, 196);
 });
 
 for (const [width, height] of [[360, 740], [740, 360], [1280, 800]] as const) {
