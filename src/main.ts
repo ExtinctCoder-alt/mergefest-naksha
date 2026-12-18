@@ -135,6 +135,7 @@ const listDialog = document.querySelector<HTMLDialogElement>('#place-list')!;
 const placeNotice = document.querySelector<HTMLElement>('#place-notice')!;
 const printButton = document.querySelector<HTMLButtonElement>('#print-button')!;
 const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
+const searchClear = document.querySelector<HTMLButtonElement>('#place-search-clear')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
 let fallbackHoursTimer: number | undefined;
@@ -208,7 +209,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     item.append(button);
     placesList.append(item);
   });
-  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place));
+  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) => openFallbackPlace(place));
 
   if (initialPlace) {
     openFallbackPlace(initialPlace, false);
@@ -494,7 +495,8 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     },
     { capture: true },
   );
-  setUpPlaceSearch(searchInput, searchResults, searchStatus, places.features, (place) =>
+
+  setUpPlaceSearch(searchInput, searchClear, searchResults, searchStatus, places.features, (place) =>
     selectPlace(place, searchInput),
   );
 

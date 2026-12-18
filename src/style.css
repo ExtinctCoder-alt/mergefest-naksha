@@ -232,7 +232,7 @@ body {
   box-sizing: border-box;
   width: 100%;
   min-height: 44px;
-  padding: 8px 10px;
+  padding: 8px 44px 8px 10px;
   border: 1px solid var(--navy);
   border-radius: 8px;
   background: var(--surface);
@@ -244,6 +244,61 @@ body {
 .place-search input:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 2px;
+}
+
+.place-search-field {
+  position: relative;
+}
+
+.title-card .place-search-clear {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.title-card .place-search-clear[hidden] {
+  display: none;
+}
+
+.title-card .place-search-clear span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+.title-card .place-search-clear:hover,
+.title-card .place-search-clear:active {
+  background: none;
+  color: var(--ink);
+}
+
+.title-card .place-search-clear:hover span,
+.title-card .place-search-clear:active span {
+  background: var(--hover);
+}
+
+.title-card .place-search-clear:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: -3px;
 }
 
 .place-search ul {

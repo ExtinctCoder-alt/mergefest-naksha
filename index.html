@@ -28,17 +28,28 @@
       </div>
       <div class="place-search">
         <label for="place-search">Search places</label>
-        <input
-          id="place-search"
-          type="text"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-controls="place-search-results"
-          aria-expanded="false"
-          autocomplete="off"
-          spellcheck="false"
-          placeholder="Name or nickname"
-        />
+        <div class="place-search-field">
+          <input
+            id="place-search"
+            type="text"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-controls="place-search-results"
+            aria-expanded="false"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Name or nickname"
+          />
+          <button
+            type="button"
+            id="place-search-clear"
+            class="place-search-clear"
+            aria-label="Clear search"
+            hidden
+          >
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
         <ul id="place-search-results" role="listbox" aria-label="Matching places" hidden></ul>
         <p id="place-search-status" role="status"></p>
       </div>
