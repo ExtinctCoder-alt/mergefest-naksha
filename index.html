@@ -16,42 +16,58 @@
               : 'light';
       } catch {}
     </script>
-    <script type="module" crossorigin src="/mergefest-naksha/assets/index-B_xmLR6N.js"></script>
-    <link rel="stylesheet" crossorigin href="/mergefest-naksha/assets/index-L36GWOFd.css">
+    <script type="module" crossorigin src="/mergefest-naksha/assets/index-BKRoX9rv.js"></script>
+    <link rel="stylesheet" crossorigin href="/mergefest-naksha/assets/index-p42ruHCY.css">
   </head>
   <body>
     <div id="map"></div>
-    <header class="title-card">
-      <h1>Naksha</h1>
-      <p>IIT Roorkee campus map · tap a dot to see what it is</p>
+    <div class="map-tools">
+      <header class="title-card" aria-label="Naksha">
+        <div class="place-search">
+          <label for="place-search">Search places</label>
+          <div class="place-search-field">
+            <input
+              id="place-search"
+              type="text"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-controls="place-search-results"
+              aria-expanded="false"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Name or nickname"
+            />
+            <button
+              type="button"
+              id="place-search-clear"
+              class="place-search-clear"
+              aria-label="Clear search"
+              hidden
+            >
+              <span aria-hidden="true">&times;</span>
+            </button>
+          </div>
+          <ul id="place-search-results" role="listbox" aria-label="Matching places" hidden></ul>
+          <p id="place-search-status" role="status"></p>
+        </div>
+        <button type="button" id="more-button" aria-expanded="false" aria-controls="title-panel" hidden>More</button>
+        <div id="title-panel">
+          <h1>Naksha</h1>
+          <p>IIT Roorkee campus map · tap a dot to see what it is</p>
+          <div class="title-card-actions">
+            <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+            <button type="button" id="add-place-button" hidden>Add a place</button>
+            <button type="button" id="print-button">Print</button>
+            <button type="button" id="theme-toggle" class="theme-toggle"></button>
+          </div>
+        </div>
+        <div id="place-notice" class="place-notice" role="status" hidden></div>
+      </header>
       <div id="map-status" class="map-status" role="status" hidden>
         <span>Background map unavailable. Campus places are still shown.</span>
         <button id="try-again" type="button">Try again</button>
       </div>
-      <div class="place-search">
-        <label for="place-search">Search places</label>
-        <input
-          id="place-search"
-          type="text"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-controls="place-search-results"
-          aria-expanded="false"
-          autocomplete="off"
-          spellcheck="false"
-          placeholder="Name or nickname"
-        />
-        <ul id="place-search-results" role="listbox" aria-label="Matching places" hidden></ul>
-        <p id="place-search-status" role="status"></p>
-      </div>
-      <div class="title-card-actions">
-        <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
-        <button type="button" id="add-place-button" hidden>Add a place</button>
-        <button type="button" id="print-button">Print</button>
-        <button type="button" id="theme-toggle" class="theme-toggle"></button>
-      </div>
-      <div id="place-notice" class="place-notice" role="status" hidden></div>
-    </header>
+    </div>
     <section id="no-webgl" class="no-webgl" hidden>
       <h1>Naksha · IIT Roorkee campus map</h1>
       <p>Interactive maps require WebGL2 in your browser. Here are the campus places:</p>
