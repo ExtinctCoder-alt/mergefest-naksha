@@ -8,6 +8,30 @@ export interface ScreenRect {
 type Shift = [number, number];
 type Viewport = { width: number; height: number };
 
+export const POPUP_WIDTH = 260;
+
+/** Try the normal width first on every recheck, then the widest readable fit. */
+export function fitPopupWidth(
+  setWidth: (width: number) => void,
+  measure: (fullOnly: boolean) => Shift | undefined,
+): Shift | undefined {
+  setWidth(POPUP_WIDTH);
+  let shift = measure(true);
+  if (shift) return shift;
+
+  let fallbackWidth = measure(false) ? POPUP_WIDTH : undefined;
+  for (let width = POPUP_WIDTH - 32; width >= 132; width -= 32) {
+    setWidth(width);
+    shift = measure(true);
+    if (shift) return shift;
+    if (fallbackWidth === undefined && measure(false)) fallbackWidth = width;
+  }
+  if (fallbackWidth !== undefined) {
+    setWidth(fallbackWidth);
+    return measure(false);
+  }
+}
+
 function translated(box: ScreenRect, [x, y]: Shift): ScreenRect {
   return { left: box.left + x, top: box.top + y, right: box.right + x, bottom: box.bottom + y };
 }

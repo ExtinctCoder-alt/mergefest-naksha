@@ -33,7 +33,7 @@ import {
 import { moveMap } from './move-map.ts';
 import { getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
-import { fullPopupShift, popupShift } from './popup-placement.ts';
+import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import { resolvePlaceId } from './place-ids.ts';
 import { clearedPlaceUrl, formatPlaceHash, parsePlaceId } from './place-link.ts';
 import { setUpPlaceList } from './place-list.ts';
@@ -588,7 +588,6 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   }
 
   const GAP = 8;
-  const POPUP_WIDTH = 260;
 
   /** How far the popup must move to be on screen and clear of the map overlays. */
   function measurePopupShift(popup: Popup, fullOnly = false): [number, number] | undefined {
@@ -613,28 +612,23 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   /** Moves the map just enough to show the whole popup. */
   function keepPopupClear(popup: Popup): void {
-    // If the popup is already readable, leave the current camera and anchor alone.
-    let shift = measurePopupShift(popup, true);
-    if (shift && Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1) return;
+    // An already clear full-width popup needs no camera or anchor adjustment.
+    // A narrower popup must recheck the normal width when the overlays change.
+    if (popup.getMaxWidth() === `${POPUP_WIDTH}px`) {
+      const shift = measurePopupShift(popup, true);
+      if (shift && Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1) return;
+    }
 
     const top = Math.ceil(titleCard.getBoundingClientRect().bottom) + GAP;
     popup.setPadding({ top, bottom: 0, left: 0, right: 0 });
 
-    shift = measurePopupShift(popup, true);
-    // Try fitting the entire popup in a narrower region before accepting a
-    // partial fit. If even that fails, keep the widest readable heading.
-    if (!shift) {
-      let fallbackWidth = measurePopupShift(popup) ? popup.getMaxWidth() : undefined;
-      for (let width = Math.min(POPUP_WIDTH, parseFloat(popup.getMaxWidth())) - 32; !shift && width >= 132; width -= 32) {
-        popup.setMaxWidth(`${width}px`);
-        shift = measurePopupShift(popup, true);
-        if (!fallbackWidth && measurePopupShift(popup)) fallbackWidth = `${width}px`;
-      }
-      if (!shift && fallbackWidth) {
-        popup.setMaxWidth(fallbackWidth);
-        shift = measurePopupShift(popup);
-      }
-    }
+    const shift = fitPopupWidth(
+      (width) => {
+        const maxWidth = `${width}px`;
+        if (popup.getMaxWidth() !== maxWidth) popup.setMaxWidth(maxWidth);
+      },
+      (fullOnly) => measurePopupShift(popup, fullOnly),
+    );
     if (!shift || (Math.abs(shift[0]) < 1 && Math.abs(shift[1]) < 1)) return;
 
     // The popup can flip to another side of its dot as the map moves, so measure again after each step.
