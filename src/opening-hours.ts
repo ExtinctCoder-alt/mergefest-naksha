@@ -135,52 +135,30 @@ export interface OpeningStatus {
  * Checks whether a place is open at `now`, always using Indian Standard Time (UTC+5:30).
  */
 export function getOpeningStatus(schedule: WeeklySchedule, now: Date = new Date()): OpeningStatus {
-  const isAlwaysOpen = ([0, 1, 2, 3, 4, 5, 6] as DayNumber[]).every(
-    (day) =>
-      schedule[day].length === 1 &&
-      schedule[day][0]!.openMinute === 0 &&
-      schedule[day][0]!.closeMinute === 1440,
-  );
-  if (isAlwaysOpen) return { isOpen: true, text: 'Open 24 hours' };
-
   // Convert UTC time to IST by adding 5 hours 30 minutes (330 minutes).
   const istTime = new Date(now.getTime() + 330 * 60_000);
-  const today = istTime.getUTCDay() as DayNumber;
-  const yesterday = ((today + 6) % 7) as DayNumber;
+  const today = istTime.getUTCDay();
   const currentMinute = istTime.getUTCHours() * 60 + istTime.getUTCMinutes();
+  let openUntil = currentMinute;
 
-  // Check if still open from yesterday's overnight shift (e.g. 14:00-02:00)
-  for (const shift of schedule[yesterday]) {
-    if (shift.closeMinute <= shift.openMinute && currentMinute < shift.closeMinute) {
-      return { isOpen: true, text: `Open · closes at ${formatClockTime(shift.closeMinute)}` };
-    }
-  }
-
-  // Check if currently open during one of today's shifts
-  for (const shift of schedule[today]) {
-    const closesNextDay = shift.closeMinute <= shift.openMinute;
-    if (closesNextDay) {
-      if (currentMinute >= shift.openMinute) {
-        return { isOpen: true, text: `Open · closes at ${formatClockTime(shift.closeMinute)}` };
+  // Count from today's midnight, including overnight shifts that started yesterday.
+  for (let offset = -1; offset <= 7; offset++) {
+    const day = ((today + offset + 7) % 7) as DayNumber;
+    const midnight = offset * 1440;
+    for (const { openMinute, closeMinute } of schedule[day]) {
+      if (midnight + openMinute > openUntil) {
+        if (openUntil > currentMinute) {
+          const closingDay = (today + Math.floor(openUntil / 1440)) % 7;
+          const when = openUntil - currentMinute > 1440 ? ` ${DAY_NAMES[closingDay]}` : '';
+          return { isOpen: true, text: `Open · closes${when} at ${formatClockTime(openUntil)}` };
+        }
+        const when = offset === 0 ? '' : ` ${DAY_NAMES[day]}`;
+        return { isOpen: false, text: `Closed · opens${when} at ${formatClockTime(openMinute)}` };
       }
-    } else if (currentMinute >= shift.openMinute && currentMinute < shift.closeMinute) {
-      return { isOpen: true, text: `Open · closes at ${formatClockTime(shift.closeMinute)}` };
-    }
-  }
 
-  // Closed right now: check if it opens later today
-  for (const shift of schedule[today]) {
-    if (shift.openMinute > currentMinute) {
-      return { isOpen: false, text: `Closed · opens at ${formatClockTime(shift.openMinute)}` };
-    }
-  }
-
-  // Otherwise find the next day in the week with opening hours
-  for (let daysAhead = 1; daysAhead <= 7; daysAhead++) {
-    const nextDay = ((today + daysAhead) % 7) as DayNumber;
-    if (schedule[nextDay].length > 0) {
-      const nextOpen = schedule[nextDay][0]!.openMinute;
-      return { isOpen: false, text: `Closed · opens ${DAY_NAMES[nextDay]} at ${formatClockTime(nextOpen)}` };
+      const end = midnight + closeMinute + (closeMinute <= openMinute ? 1440 : 0);
+      openUntil = Math.max(openUntil, end);
+      if (openUntil >= currentMinute + 7 * 1440) return { isOpen: true, text: 'Open 24 hours' };
     }
   }
 

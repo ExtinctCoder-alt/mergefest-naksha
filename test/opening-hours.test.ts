@@ -28,6 +28,84 @@ test('parses standard weekday and Saturday schedules', () => {
   });
 });
 
+test('shows the same closing time on both sides of a shift change', () => {
+  const schedule = parseOpeningHours('Mo 09:00-12:00,12:00-17:00');
+  assert.ok(schedule);
+
+  const expected = { isOpen: true, text: 'Open · closes at 5 pm' };
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 14, 11, 59)), expected);
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 14, 12, 0)), expected);
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 14, 17, 0)), {
+    isOpen: false,
+    text: 'Closed · opens Monday at 9 am',
+  });
+});
+
+test('follows overlapping shifts without shortening the period or skipping a break', () => {
+  const schedule = parseOpeningHours('Mo 09:00-13:00,10:00-11:00,12:00-17:00,17:01-18:00');
+  assert.ok(schedule);
+
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 14, 10, 30)), {
+    isOpen: true,
+    text: 'Open · closes at 5 pm',
+  });
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 14, 17, 0)), {
+    isOpen: false,
+    text: 'Closed · opens at 5:01 pm',
+  });
+});
+
+test('joins Sunday and Monday shifts at midnight', () => {
+  const schedule = parseOpeningHours('Su 18:00-24:00; Mo 00:00-03:00');
+  assert.ok(schedule);
+
+  const expected = { isOpen: true, text: 'Open · closes at 3 am' };
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 20, 23, 59)), expected);
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 21, 0, 0)), expected);
+});
+
+test('extends an overnight shift into the next day across the Saturday to Sunday rollover', () => {
+  const schedule = parseOpeningHours('Sa 22:00-02:00; Su 01:00-04:00,04:00-06:30');
+  assert.ok(schedule);
+
+  const expected = { isOpen: true, text: 'Open · closes at 6:30 am' };
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 19, 23, 0)), expected);
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 20, 0, 30)), expected);
+});
+
+test('names the closing day when more than 24 hours remain', () => {
+  const schedule = parseOpeningHours('Mo-Fr 00:00-24:00; Sa 00:00-14:00');
+  assert.ok(schedule);
+
+  const statusAt = (day: number, hour: number, minute: number) =>
+    getOpeningStatus(schedule, atIst(2026, 12, day, hour, minute)).text;
+  assert.equal(statusAt(14, 10, 0), 'Open · closes Saturday at 2 pm');
+  assert.equal(statusAt(18, 13, 59), 'Open · closes Saturday at 2 pm');
+  assert.equal(statusAt(18, 14, 0), 'Open · closes at 2 pm');
+  assert.equal(statusAt(18, 14, 1), 'Open · closes at 2 pm');
+});
+
+test('uses Sunday for a multi-day shift ending at Saturday midnight', () => {
+  const schedule = parseOpeningHours('Mo-Sa 00:00-24:00');
+  assert.ok(schedule);
+
+  assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 14, 10, 0)), {
+    isOpen: true,
+    text: 'Open · closes Sunday at 12 am',
+  });
+});
+
+test('recognises continuous weekly coverage even when each day has multiple shifts', () => {
+  for (const hours of ['24/7', 'Mo-Su 00:00-12:00,12:00-24:00']) {
+    const schedule = parseOpeningHours(hours);
+    assert.ok(schedule);
+    assert.deepEqual(getOpeningStatus(schedule, atIst(2026, 12, 14, 10, 0)), {
+      isOpen: true,
+      text: 'Open 24 hours',
+    });
+  }
+});
+
 test('handles afternoon breaks on the same day', () => {
   const schedule = parseOpeningHours('Mo-Fr 09:00-13:00, 14:30-17:30');
   assert.ok(schedule);
