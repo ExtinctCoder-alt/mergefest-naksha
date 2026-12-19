@@ -61,6 +61,8 @@ import { setUpPrint } from './print.ts';
 import { openSavedPlaces, setUpSavedPlaces, type SavedPlacesUi } from './saved-places.ts';
 import { rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
+import { SolarLighting } from './solar-lighting.ts';
+import { previewTimeFrom } from './solar.ts';
 import {
   BasemapLoader,
   checkTileAvailability,
@@ -388,12 +390,33 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     bearing: savedView?.bearing ?? 0,
     pitch: savedView?.pitch ?? 0,
     minZoom: 14,
+    // At higher pitches MapLibre can show the horizon and its sky.
+    maxPitch: 80,
     maxBounds: MAP_BOUNDS,
   });
 
   map.on('moveend', () => {
     const { lng, lat } = map.getCenter();
     saveView({ center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
+  });
+
+  const solarMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const lighting = new SolarLighting(
+    map,
+    () => ({ dark: isDark, reducedMotion: solarMotion.matches }),
+    previewTimeFrom(location.search),
+  );
+  const refreshLighting = () => lighting.refresh();
+  const onLightingVisibility = () => {
+    if (!document.hidden) refreshLighting();
+  };
+  map.on('pitch', () => lighting.pitchChanged());
+  solarMotion.addEventListener('change', refreshLighting);
+  document.addEventListener('visibilitychange', onLightingVisibility);
+  map.on('remove', () => {
+    lighting.styleChanging();
+    solarMotion.removeEventListener('change', refreshLighting);
+    document.removeEventListener('visibilitychange', onLightingVisibility);
   });
 
   map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
@@ -582,6 +605,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     addPlaces();
     applyOpenNowFilter();
     if (usingRemoteStyle) updateBasemapTheme();
+    lighting.styleLoaded(usingRemoteStyle);
   });
 
   const retryButton = document.querySelector<HTMLButtonElement>('#try-again')!;
@@ -595,11 +619,13 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       // The tile requests have already proved the service is available. Do
       // not wait for a render frame (which can pause in a background tab).
       // The style.load listener installs the places when MapLibre is ready.
+      lighting.styleChanging();
       map.setStyle(style, { diff: false });
     },
     restoreFallback() {
       if (usingRemoteStyle) {
         usingRemoteStyle = false;
+        lighting.styleChanging();
         map.setStyle(FALLBACK_STYLE, { diff: false });
       }
     },
@@ -784,6 +810,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     }
     loadCategoryIcons();
     if (usingRemoteStyle) updateBasemapTheme();
+    lighting.refresh();
   };
 
   /** The places that have something on. */

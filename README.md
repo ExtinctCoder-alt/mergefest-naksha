@@ -56,6 +56,12 @@ On Mondays at 03:23 UTC, **Check OpenStreetMap** creates, updates or reopens a s
 
 There's no backend and no database. The site is static files on GitHub Pages.
 
+### Preview solar lighting
+
+When the map is tilted, the sky and 3D building lighting follow the current time in Roorkee. Append `?time=2026-12-20T17:30` to preview a fixed time in IST. Remove the parameter to return to the live clock. You can also switch the map's light or dark theme independently.
+
+The sun position is calculated locally using the [NOAA solar calculator method](https://gml.noaa.gov/grad/solcalc/calcdetails.html), so no extra library or network request is needed. Tests compare its azimuth and elevation against NASA JPL Horizons for multiple dates and times.
+
 ## Rebuild the background map
 
 For ordinary development, Vite uses the published Naksha tiles unless you have a local copy.
