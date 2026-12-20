@@ -104,6 +104,20 @@ export function groupPlaces(places: Place[]): PlaceGroup[] {
     .filter((group) => group.places.length > 0);
 }
 
+/** Counts places in each category, keeping zero for categories with none. */
+export function countByCategory(places: readonly Pick<Place, 'properties'>[]): Record<Category, number> {
+  const counts = Object.fromEntries((Object.keys(CATEGORIES) as Category[]).map((key) => [key, 0])) as Record<
+    Category,
+    number
+  >;
+  for (const place of places) {
+    if (isCategory(place.properties.category)) {
+      counts[place.properties.category] += 1;
+    }
+  }
+  return counts;
+}
+
 export const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const OSM_PATTERN = /^(node|way|relation)\/[1-9][0-9]*$/;
 const KNOWN_PROPERTIES = new Set(['id', 'name', 'category', 'osm', 'opening_hours', 'aliases', 'keywords', 'importance']);

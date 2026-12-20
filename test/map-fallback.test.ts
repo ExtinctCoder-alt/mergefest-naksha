@@ -10,6 +10,7 @@ import {
   ensurePlaceLayers,
   fallbackPlaceNames,
   supportsWebGL2,
+  syncMapToolbar,
   watchMapContext,
 } from '../src/map-fallback.ts';
 
@@ -76,6 +77,35 @@ test('the text view stays up until a restored map renders, even across repeated 
   map.emit('webglcontextrestored');
   map.emit('render');
   assert.deepEqual(changes, [true, false, true, false]);
+});
+
+for (const openNow of [true, false]) {
+  test(`the toolbar comes back as it was when the map recovers, with Open now ${openNow ? 'on' : 'off'}`, (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const map = new EventEmitter();
+    const list = { hidden: false };
+    const print = { hidden: false };
+    const openNowButton = { hidden: false };
+    const openNowNote = { hidden: !openNow };
+    const toolbar = { buttons: [list, print, openNowButton], openNowNote };
+    const hidden = () => [list, print, openNowButton, openNowNote].map((item) => item.hidden);
+    watchMapContext(map, (visible) => syncMapToolbar(toolbar, !visible, openNow));
+
+    map.emit('webglcontextlost');
+    t.mock.timers.tick(1500);
+    assert.deepEqual(hidden(), [true, true, true, true]);
+    map.emit('webglcontextrestored');
+    map.emit('render');
+    assert.deepEqual(hidden(), [false, false, false, !openNow]);
+  });
+}
+
+test('main.ts hides and shows the map toolbar only through syncMapToolbar', () => {
+  // Hiding a button in one place and showing it in another is how Open now got lost (#207).
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /\b(?:listButton|printButton|openNowButton|openNowNote)\.hidden\s*=/);
+  const recovery = main.slice(main.indexOf('watchMapContext(map'), main.indexOf('function restoreSelection'));
+  assert.match(recovery, /syncMapToolbar\(mapToolbar, true, openNowOnly\)/);
 });
 
 test('reinstalling map content does not duplicate its source or layers', () => {

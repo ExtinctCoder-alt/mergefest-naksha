@@ -56,6 +56,7 @@
           <div class="title-card-actions">
             <button type="button" id="open-now-toggle" aria-pressed="false">Open now</button>
             <button type="button" id="place-list-button" aria-haspopup="dialog">List of places</button>
+            <button type="button" id="today-button" aria-haspopup="dialog" hidden>What's on today</button>
             <button type="button" id="add-place-button" hidden>Add a place</button>
             <button type="button" id="drop-pin-button" hidden>Drop a pin</button>
             <button type="button" id="print-button">Print</button>
@@ -80,6 +81,7 @@
       <div id="no-webgl-place-details" aria-live="polite" hidden></div>
     </section>
     <dialog id="place-list" class="place-list"></dialog>
+    <dialog id="today-list" class="place-list today-list"></dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

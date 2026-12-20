@@ -37,6 +37,20 @@ export function watchMapContext(map: ContextEvents, setTextView: (visible: boole
   map.on('webglcontextrestored', () => map.once('render', resume));
 }
 
+type Hideable = { hidden: HTMLElement['hidden'] };
+
+export interface MapToolbar {
+  /** Buttons that only work with the map. */
+  buttons: readonly Hideable[];
+  openNowNote: Hideable;
+}
+
+/** Shows the toolbar for the map, or for the text view. `openNow` is whether that filter is on. */
+export function syncMapToolbar(toolbar: MapToolbar, hasMap: boolean, openNow: boolean): void {
+  for (const button of toolbar.buttons) button.hidden = !hasMap;
+  toolbar.openNowNote.hidden = !hasMap || !openNow;
+}
+
 /** Either of two independent campus tiles is enough to establish availability. */
 export async function checkTileAvailability(urls: URL[], signal: AbortSignal, request = fetch): Promise<void> {
   const probes = new AbortController();

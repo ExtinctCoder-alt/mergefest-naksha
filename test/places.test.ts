@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
+  countByCategory,
   formatPlaces,
   groupPlaces,
   placeImportance,
@@ -299,4 +300,21 @@ test('skips the duplicate checks for a place with broken coordinates', () => {
   ));
   assert.equal(errors.length, 1);
   assert.match(errors[0]!, /"coordinates" must be/);
+});
+
+test('counts places per category and keeps zero for empty categories', () => {
+  const counts = countByCategory([
+    { properties: { id: 'library', name: 'Library', category: 'academic' } },
+    { properties: { id: 'lhc', name: 'LHC', category: 'academic' } },
+    { properties: { id: 'hospital', name: 'Hospital', category: 'health' } },
+  ]);
+  assert.equal(counts.academic, 2);
+  assert.equal(counts.health, 1);
+  assert.equal(counts.food, 0);
+  assert.equal(counts.bhawan, 0);
+
+  const real = JSON.parse(readFileSync(new URL('../data/places.geojson', import.meta.url), 'utf8')) as PlaceCollection;
+  const realCounts = countByCategory(real.features);
+  const total = Object.values(realCounts).reduce((sum, n) => sum + n, 0);
+  assert.equal(total, real.features.length);
 });

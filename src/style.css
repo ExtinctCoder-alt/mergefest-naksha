@@ -929,6 +929,8 @@ body {
   top: 12px;
   right: 12px;
   z-index: 1;
+  width: 150px;
+  box-sizing: border-box;
   padding: 10px 14px;
   border-radius: 10px;
   background: var(--surface);
@@ -976,16 +978,40 @@ body {
   gap: 6px;
 }
 
-.legend-card[data-open='false'] .legend-list {
+.legend-card[data-open='false'] .legend-list,
+.legend-card[data-open='false'] .legend-show-all,
+.legend-card[data-open='false'] .legend-empty {
   display: none;
 }
 
 .legend-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   font-size: 13px;
   color: var(--ink);
+  cursor: pointer;
+}
+
+.category-filter-checkbox {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--navy);
+  cursor: pointer;
+}
+
+.category-filter-checkbox:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+
+.legend-count {
+  margin-left: auto;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 
 .legend-item::before {
@@ -1003,6 +1029,38 @@ body {
   box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2px rgb(255 255 255 / 0.16);
 }
 
+.legend-show-all {
+  display: block;
+  width: fit-content;
+  margin: 10px auto 0;
+  padding: 6px 20px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--navy);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.legend-show-all:hover {
+  background: var(--hover);
+}
+
+.legend-show-all:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+
+.legend-empty {
+  margin: 8px 0 0;
+  min-height: 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 @media (max-width: 500px) {
   .map-tools.compact {
     max-height: 50dvh;
@@ -1013,7 +1071,12 @@ body {
     max-height: calc(100dvh - var(--below-tools) - 12px);
     box-sizing: border-box;
     overflow-y: auto;
-    padding: 8px 12px;
+    padding: 8px 10px;
+  }
+
+  .legend-item {
+    gap: 5px;
+    font-size: 12px;
   }
   .maplibregl-ctrl-bottom-left {
     bottom: 44px;
@@ -1209,6 +1272,71 @@ body {
   color: inherit;
 }
 
+/* Sits at the bottom and leaves the top of the map showing. */
+.today-list {
+  max-height: min(70vh, 520px);
+  max-height: min(70dvh, 520px);
+  margin: auto auto 12px;
+}
+
+.today-list .place-list-header {
+  padding-block: 6px;
+}
+
+.today-list .place-list-body {
+  padding-bottom: 6px;
+}
+
+.today-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+/* Two lines for every row, so that ten events fit on a phone: the title, then the time and place. */
+.today-list li button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 8px;
+  padding-block: 4px;
+  line-height: 1.25;
+}
+
+.today-list li button strong {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.today-list li button .place-event-now {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.today-row-details {
+  display: flex;
+  grid-column: 1 / -1;
+  min-width: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.today-row-details .place-event-time {
+  flex: none;
+}
+
+.today-row-place {
+  min-width: 0;
+  margin-left: 0.35em;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+
+/* Room for the extra button, so that the last row isn't cut off. */
+.compact #title-panel:not([hidden]):has(#today-button:not([hidden])) {
+  max-height: min(42dvh, 270px);
+}
 #open-now-toggle[aria-pressed='true'] {
   background: var(--accent, #1a73e8);
   color: #ffffff;
