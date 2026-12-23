@@ -85,7 +85,7 @@ import {
   splitByFilters,
   type SearchHighlight,
 } from './search-results.ts';
-import { setUpOffline } from './offline.ts';
+import { setUpOffline, type OfflineController, type OfflineStatus } from './offline.ts';
 import { setUpPrint } from './print.ts';
 import './print.css';
 import { setUpTodayList } from './today-list.ts';
@@ -310,6 +310,43 @@ const mapTools = document.querySelector<HTMLElement>('.map-tools')!;
 const titleCard = document.querySelector<HTMLElement>('.title-card')!;
 const moreButton = document.querySelector<HTMLButtonElement>('#more-button')!;
 const titlePanel = document.querySelector<HTMLElement>('#title-panel')!;
+const offlineStatus = document.querySelector<HTMLElement>('#offline-status')!;
+const offlineStatusText = document.querySelector<HTMLSpanElement>('#offline-status-text')!;
+const offlineStatusCount = document.querySelector<HTMLSpanElement>('#offline-status-count')!;
+const offlineRetry = document.querySelector<HTMLButtonElement>('#offline-retry')!;
+let offlineController: OfflineController | undefined;
+
+function renderOfflineStatus(state: OfflineStatus): void {
+  const wasHidden = offlineStatus.hidden;
+  offlineStatus.hidden = false;
+  offlineStatus.dataset.state = state.state;
+  let message: string;
+  let count = '';
+  if (state.state === 'downloading') {
+    message = 'Saving campus map for offline use…';
+    count = state.total > 0 ? ` (${state.cached}/${state.total})` : '';
+    offlineRetry.hidden = true;
+  } else if (state.state === 'ready') {
+    message = 'Campus map: Ready offline';
+    offlineRetry.hidden = true;
+  } else if (state.state === 'incomplete') {
+    message = 'Campus map offline download incomplete';
+    count = ` (${state.missing} missing)`;
+    offlineRetry.hidden = false;
+    offlineRetry.disabled = false;
+  } else {
+    message = "Offline readiness couldn't be confirmed (cache blocked)";
+    offlineRetry.hidden = true;
+  }
+  if (offlineStatusText.textContent !== message) offlineStatusText.textContent = message;
+  offlineStatusCount.textContent = count;
+  if (wasHidden) positionBelowTitleCard();
+}
+
+offlineRetry.addEventListener('click', () => {
+  offlineRetry.disabled = true;
+  offlineController?.retry();
+});
 const compact = window.matchMedia('(max-width: 640px), (max-width: 1024px) and (max-height: 500px)');
 const status = document.querySelector<HTMLDivElement>('#map-status')!;
 const noWebgl = document.querySelector<HTMLElement>('#no-webgl')!;
@@ -1017,7 +1054,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   };
   window.addEventListener('popstate', onLocationChange);
   window.addEventListener('hashchange', onLocationChange);
-  setUpOffline(mapRoot, places.features);
+  offlineController = setUpOffline(mapRoot, places.features, undefined, renderOfflineStatus);
 } else {
   const loading = document.querySelector<HTMLElement>('#map-loading')!;
   const loadError = document.querySelector<HTMLElement>('#map-load-error')!;
@@ -1060,10 +1097,10 @@ function startMap({
   });
   mapStarted = true;
 
-  setUpOffline(mapRoot, places.features, (run) => {
+  offlineController = setUpOffline(mapRoot, places.features, (run) => {
     if (!map.isMoving() && map.areTilesLoaded()) run();
     else map.once('idle', run);
-  });
+  }, renderOfflineStatus);
 
   let buildingPitch = initialPitch(savedView?.pitch);
   map.on('moveend', () => {

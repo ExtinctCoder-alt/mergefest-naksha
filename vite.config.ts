@@ -1,4 +1,5 @@
 import { indoorFiles } from './scripts/indoor.ts';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -86,6 +87,21 @@ function preloadMapLibre(): Plugin {
 
 const publishedMap = `${publishedSite}map/`;
 const mapBase = process.env.VITE_MAP_BASE || (existsSync('public/map/fonts/OFL.txt') ? '' : publishedMap);
+const mapCacheName = (() => {
+  if (process.env.VITE_MAP_CACHE_NAME) return process.env.VITE_MAP_CACHE_NAME;
+  if (existsSync('public/map/inputs.sha256')) {
+    const inputsHash = readFileSync('public/map/inputs.sha256', 'utf8').trim();
+    const sourceMeta = existsSync('public/map/source.json') ? readFileSync('public/map/source.json', 'utf8').trim() : '';
+    const digest = createHash('sha256').update(inputsHash + '\0' + sourceMeta).digest('hex').slice(0, 12);
+    return `naksha-map-${digest}`;
+  }
+  const tileVersion = process.env.PLACE_TILE_CACHE_VERSION;
+  if (tileVersion && tileVersion !== 'published-map' && tileVersion !== 'local') {
+    const digest = createHash('sha256').update(tileVersion).digest('hex').slice(0, 12);
+    return `naksha-map-${digest}`;
+  }
+  return 'naksha-map-v1';
+})();
 
 export default defineConfig({
   plugins: [
@@ -120,7 +136,7 @@ export default defineConfig({
             urlPattern: ({ url }) => (url.origin === self.location.origin || url.hostname.endsWith('.github.io')) && url.pathname.includes('/map/'),
             handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'naksha-map-v1',
+              cacheName: mapCacheName,
               cacheableResponse: { statuses: [200] },
             },
           },
@@ -128,7 +144,10 @@ export default defineConfig({
       },
     }),
   ],
-  define: { 'import.meta.env.VITE_MAP_BASE': JSON.stringify(mapBase) },
+  define: {
+    'import.meta.env.VITE_MAP_BASE': JSON.stringify(mapBase),
+    'import.meta.env.VITE_MAP_CACHE_NAME': JSON.stringify(mapCacheName),
+  },
   build: {
     // MapLibre alone is about 1 MB (300 KB gzipped); that's expected.
     chunkSizeWarningLimit: 1200,
