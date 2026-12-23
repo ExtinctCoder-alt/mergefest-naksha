@@ -121,3 +121,185 @@ test('prints the overview during context loss and returns to WebGL printing afte
   await expectSheet(page, 2, [library]);
   await expect(page.locator('.print-map img')).toHaveAttribute('src', /^data:image\/png/);
 });
+
+const savedListsKey = 'naksha.named-lists.v1';
+
+async function expectCheckedPlaces(page: Page, names: string[]): Promise<void> {
+  const picker = page.getByRole('dialog', { name: 'Print campus map' });
+  await expect(picker).toBeVisible();
+  const checked = await picker.locator('.print-options input[value]:checked').evaluateAll((inputs) =>
+    inputs.map((input) => input.parentElement?.textContent ?? ''));
+  expect(checked).toEqual(names);
+  const label = names.length === 1 ? '1 place selected' : `${names.length} places selected`;
+  await expect(picker.locator('output')).toHaveText(label);
+}
+
+test('prints a named list from My lists in WebGL, restores focus, and keeps ordinary Print selecting all', async ({ page }) => {
+  await page.addInitScript((key) => {
+    localStorage.setItem(key, JSON.stringify([
+      { id: 'empty', name: 'Empty', placeIds: [] },
+      { id: 'gone', name: 'Gone', placeIds: ['not-a-place'] },
+      { id: 'event', name: 'Event day', placeIds: ['main-gate', 'convocation-hall', 'sbi', 'not-a-place'] },
+    ]));
+  }, savedListsKey);
+  await page.goto('/');
+  await expect(page.locator('.fallback-label').first()).toBeVisible();
+
+  await page.getByRole('button', { name: 'List of places' }).click();
+  const dialog = page.locator('#place-list');
+  const emptyList = dialog.locator('details').filter({ hasText: 'Empty' });
+  await emptyList.locator('summary').click();
+  await expect(emptyList.getByRole('button', { name: /Print this list/ })).toHaveCount(0);
+
+  const goneList = dialog.locator('details').filter({ hasText: 'Gone' });
+  await goneList.locator('summary').click();
+  await expect(goneList.getByRole('button', { name: /Print this list/ })).toHaveCount(0);
+
+  const eventList = dialog.locator('details').filter({ hasText: 'Event day' });
+  await eventList.locator('summary').click();
+  const listPrintButton = eventList.getByRole('button', { name: 'Print this list: Event day' });
+  await expect(listPrintButton).toBeVisible();
+
+  // Preselects available members only, ignoring the unavailable place.
+  await listPrintButton.click();
+  await expectCheckedPlaces(page, ['State Bank of India', 'Convocation Hall', 'Main Gate']);
+
+  // Editing and cancelling applies only to that attempt and preserves list view + focus.
+  const picker = page.getByRole('dialog', { name: 'Print campus map' });
+  await picker.getByRole('checkbox', { name: 'State Bank of India', exact: true }).uncheck();
+  await expect(picker.locator('output')).toHaveText('2 places selected');
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(picker).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(eventList).toHaveAttribute('open', '');
+  await expect(listPrintButton).toBeFocused();
+
+  // Escape also returns focus and preserves the list view; reopening restores full list selection.
+  await listPrintButton.click();
+  await expectCheckedPlaces(page, ['State Bank of India', 'Convocation Hall', 'Main Gate']);
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(eventList).toHaveAttribute('open', '');
+  await expect(listPrintButton).toBeFocused();
+
+  // Unchecking before printing changes this print only, not the saved list.
+  await listPrintButton.click();
+  await picker.getByRole('checkbox', { name: 'State Bank of India', exact: true }).uncheck();
+  await picker.getByRole('button', { name: 'Print' }).click();
+  await expectSheet(page, 1, ['Convocation Hall', 'Main Gate']);
+  await expect(page.locator('.print-map img')).toHaveAttribute('src', /^data:image\/png/);
+
+  // Reopening Print this list still has all three available places checked.
+  await listPrintButton.click();
+  await expectCheckedPlaces(page, ['State Bank of India', 'Convocation Hall', 'Main Gate']);
+  await page.keyboard.press('Escape');
+
+  const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]'), savedListsKey);
+  expect(stored.find((entry: { id: string }) => entry.id === 'event').placeIds).toEqual([
+    'main-gate',
+    'convocation-hall',
+    'sbi',
+    'not-a-place',
+  ]);
+
+  // Ordinary Print still starts with every place selected.
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await printButton(page).click();
+  const total = await picker.locator('.print-options input[value]').count();
+  expect(await picker.locator('.print-options input[value]:checked').count()).toBe(total);
+  await expect(picker.locator('output')).toHaveText(`${total} places selected`);
+});
+
+test('prints a named list from My lists in the 2D fallback', async ({ page }) => {
+  await page.addInitScript((key) => {
+    localStorage.setItem(key, JSON.stringify([
+      { id: 'empty', name: 'Empty', placeIds: [] },
+      { id: 'event', name: 'Event day', placeIds: ['main-gate', 'sbi', 'not-a-place'] },
+    ]));
+  }, savedListsKey);
+  await startWithoutWebgl(page);
+
+  await page.getByRole('button', { name: 'List of places' }).click();
+  const dialog = page.locator('#place-list');
+  const emptyList = dialog.locator('details').filter({ hasText: 'Empty' });
+  await emptyList.locator('summary').click();
+  await expect(emptyList.getByRole('button', { name: /Print this list/ })).toHaveCount(0);
+
+  const eventList = dialog.locator('details').filter({ hasText: 'Event day' });
+  await eventList.locator('summary').click();
+  const listPrintButton = eventList.getByRole('button', { name: 'Print this list: Event day' });
+  await listPrintButton.click();
+  await expectCheckedPlaces(page, ['State Bank of India', 'Main Gate']);
+  const picker = page.getByRole('dialog', { name: 'Print campus map' });
+  await picker.getByRole('button', { name: 'Print' }).click();
+  await expectSheet(page, 1, ['State Bank of India', 'Main Gate']);
+  await expect(page.locator('.print-map .campus-buildings path')).toHaveCount(1);
+});
+
+test('prints a shared list with filtered and unavailable places in WebGL without saving', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.fallback-label').first()).toBeVisible();
+
+  // Hide the Services category so State Bank of India is filtered out on the map.
+  await page.locator('.legend-card').getByRole('checkbox', { name: 'Services' }).uncheck();
+  await page.evaluate(() => {
+    location.hash = '#list=Event%20gate/main-gate,sbi,not-a-place';
+  });
+
+  const note = page.locator('#search-note');
+  await expect(note).toContainText('Event gate · 2 places · 1 hidden by your filters · 1 place skipped, no longer on the map');
+  const listPrintButton = note.getByRole('button', { name: 'Print this list: Event gate' });
+  await listPrintButton.click();
+  await expectCheckedPlaces(page, ['State Bank of India', 'Main Gate']);
+
+  // Cancelling returns focus to the shared-list print button and keeps the list view.
+  await page.keyboard.press('Escape');
+  await expect(listPrintButton).toBeFocused();
+  await expect(note).toBeVisible();
+
+  await listPrintButton.click();
+  const picker = page.getByRole('dialog', { name: 'Print campus map' });
+  await picker.getByRole('button', { name: 'Print' }).click();
+  await expectSheet(page, 1, ['State Bank of India', 'Main Gate']);
+  await expect(page.locator('.print-map img')).toHaveAttribute('src', /^data:image\/png/);
+  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]'), savedListsKey)).toEqual([]);
+
+  // A link with no available members has no active print action.
+  await page.evaluate(() => {
+    location.hash = '#list=Empty/not-a-place';
+  });
+  await expect(page.locator('#place-notice')).toContainText('None of the places in "Empty" are on the map any more.');
+  await expect(note).toBeHidden();
+  await expect(page.getByRole('button', { name: /Print this list/ })).toHaveCount(0);
+});
+
+test('prints a shared list without WebGL2 and omits print for links with no available members', async ({ page }) => {
+  await startWithoutWebgl(page);
+  await page.evaluate(() => {
+    location.hash = '#list=Event%20gate/main-gate,sbi,not-a-place';
+  });
+
+  const card = page.locator('#no-webgl-pin');
+  await expect(card.getByRole('heading', { name: 'Event gate' })).toBeVisible();
+  const listPrintButton = card.getByRole('button', { name: 'Print this list: Event gate' });
+  await listPrintButton.click();
+  await expectCheckedPlaces(page, ['State Bank of India', 'Main Gate']);
+
+  const picker = page.getByRole('dialog', { name: 'Print campus map' });
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(card).toBeVisible();
+  await expect(listPrintButton).toBeFocused();
+
+  await listPrintButton.click();
+  await picker.getByRole('button', { name: 'Print' }).click();
+  await expectSheet(page, 1, ['State Bank of India', 'Main Gate']);
+  await expect(page.locator('.print-map .campus-buildings path')).toHaveCount(1);
+  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]'), savedListsKey)).toEqual([]);
+
+  await page.evaluate(() => {
+    location.hash = '#list=Empty/not-a-place';
+  });
+  await expect(card).toBeHidden();
+  await expect(page.getByRole('button', { name: /Print this list/ })).toHaveCount(0);
+});

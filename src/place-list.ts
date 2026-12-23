@@ -1,7 +1,7 @@
 import { CATEGORIES } from './categories.ts';
 import { setUpMyLists, type ShowListOnMap } from './named-lists.ts';
 import { groupPlaces, type Place } from './places.ts';
-import type { NamedPlaceLists } from './saved-places.ts';
+import type { NamedPlaceList, NamedPlaceLists } from './saved-places.ts';
 
 /**
  * Fills the "List of places" panel and connects it to its button.
@@ -14,6 +14,7 @@ export function setUpPlaceList(
   lists: NamedPlaceLists,
   onChoose: (place: Place) => void,
   showOnMap: ShowListOnMap,
+  printList: (list: NamedPlaceList, opener: HTMLButtonElement) => void,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   isPlaceVisible?: (place: Place) => boolean,
 ): { refresh: () => void } {
@@ -46,7 +47,7 @@ export function setUpPlaceList(
       dialog.close();
       showOnMap.show(list);
     },
-  });
+  }, printList);
 
   body.append(myLists);
 

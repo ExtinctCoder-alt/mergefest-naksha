@@ -28,7 +28,7 @@ export function createPrintPicker(
   places: Place[],
   onPrint: (ids: Set<string>) => void,
   placeLabel: (place: Place) => string = (place) => place.properties.name,
-): () => void {
+): (selectedIds?: ReadonlySet<string>) => void {
   const dialog = document.querySelector<HTMLDialogElement>('#print-picker')!;
   const all = dialog.querySelector('input')!;
   const list = dialog.querySelector<HTMLElement>('.print-options')!;
@@ -71,10 +71,10 @@ export function createPrintPicker(
     onPrint(ids);
   });
 
-  return () => {
+  return (selectedIds?: ReadonlySet<string>) => {
     if (dialog.open) return;
     for (const { place, labelText } of optionRows) labelText.data = placeLabel(place);
-    for (const input of inputs) input.checked = true;
+    for (const input of inputs) input.checked = selectedIds ? selectedIds.has(input.value) : true;
     sync();
     dialog.showModal();
     list.scrollTop = 0;

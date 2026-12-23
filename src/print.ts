@@ -24,7 +24,7 @@ export function setUpPrint(
   places: Place[],
   drawMap: DrawPrintMap,
   placeLabel: (place: Place) => string = (place) => place.properties.name,
-): void {
+): (ids: ReadonlySet<string>, opener?: HTMLElement) => void {
   let sheet = buildSheet(numberPlaces(places), placeLabel);
   document.body.append(sheet.element);
   paginate(sheet.element);
@@ -62,12 +62,12 @@ export function setUpPrint(
   }
 
   const openPicker = createPrintPicker(places, printPage, placeLabel);
-  function choosePlaces(opener?: HTMLButtonElement): void {
+  function choosePlaces(opener?: HTMLElement, ids?: ReadonlySet<string>): void {
     if (busy) return;
     // Some browsers don't focus a button on click. The modal restores the
     // previously focused element when it closes.
     opener?.focus();
-    openPicker();
+    openPicker(ids);
   }
   button.addEventListener('click', () => choosePlaces(button));
 
@@ -85,6 +85,8 @@ export function setUpPrint(
     paginate(sheet.element);
     sheet.element.querySelector('.print-footer')!.textContent = footerText();
   });
+
+  return (ids, opener) => choosePlaces(opener, ids);
 }
 
 // Measure every new index. A smaller selection may fit on one page again.

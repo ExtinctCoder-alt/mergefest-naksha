@@ -125,6 +125,7 @@ export function setUpMyLists(
   choose: (place: Place) => void,
   getPlaceName: (place: Place) => string,
   showOnMap: ShowListOnMap,
+  printList: (list: NamedPlaceList, opener: HTMLButtonElement) => void,
 ): () => void {
   const heading = document.createElement('h3');
   heading.textContent = 'My lists';
@@ -184,7 +185,14 @@ export function setUpMyLists(
           title: current.name,
           url: () => listShareUrl(window.location, current.name, current.placeIds),
         });
-        listLinks = [share];
+        const print = document.createElement('button');
+        print.type = 'button';
+        print.textContent = 'Print this list';
+        print.setAttribute('aria-label', `Print this list: ${current.name}`);
+        print.setAttribute('aria-haspopup', 'dialog');
+        print.setAttribute('aria-controls', 'print-picker');
+        print.addEventListener('click', () => printList(current, print));
+        listLinks = [print, share];
         if (showOnMap.available()) {
           const show = document.createElement('button');
           show.type = 'button';

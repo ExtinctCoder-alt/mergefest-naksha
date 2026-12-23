@@ -270,6 +270,17 @@ function createSaveListButton(list: SharedList, onSaved: (message: string) => vo
   return save;
 }
 
+function createPrintListButton(list: Pick<SharedList, 'name' | 'placeIds'>): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Print this list';
+  button.setAttribute('aria-label', `Print this list: ${list.name}`);
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.setAttribute('aria-controls', 'print-picker');
+  button.addEventListener('click', () => openListPrint(new Set(list.placeIds), button));
+  return button;
+}
+
 const { place: initialPlace, building: initialBuilding, notice: initialNotice } = placeFromLocation();
 // Set only while a place page's preview picture is taken.
 const previewPlaceId = initialPlace && new URLSearchParams(window.location.search).get('preview-place') === initialPlace.properties.id
@@ -681,9 +692,10 @@ function openFallbackList(list: SharedList): void {
     note.textContent = `${listNoteText(list)} · ${message}`;
     close.focus();
   });
+  const print = list.placeIds.length ? createPrintListButton(list) : undefined;
   const actions = document.createElement('div');
   actions.className = 'list-management';
-  actions.append(...(save ? [save] : []), close);
+  actions.append(...(print ? [print] : []), ...(save ? [save] : []), close);
   fallbackPin.append(title, note, items, actions);
   fallbackPin.hidden = false;
   noWebgl.scrollTop = 0;
@@ -932,7 +944,7 @@ syncEventPreviewNote();
 window.addEventListener('popstate', syncEventDayFromLocation);
 
 let mapStarted = false;
-setUpPrint(printButton, places.features, async (numbered, box, showOutline) => {
+const openListPrint = setUpPrint(printButton, places.features, async (numbered, box, showOutline) => {
   if (mapStarted && noWebgl.hidden) {
     const { drawWebglPrintMap } = await import('./print-map.ts');
     // Paper is white, so the printed map is always the light one.
@@ -952,7 +964,9 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   };
   showTextView();
   setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace,
-    { available: () => false, show: () => {} }, (p) => displayPlaceName(p, currentLang));
+    { available: () => false, show: () => {} },
+    (list, opener) => openListPrint(new Set(list.placeIds), opener),
+    (p) => displayPlaceName(p, currentLang));
   setUpPlaceSearch(
     searchInput, searchClear, searchResults, searchStatus, places.features,
     (place) => openFallbackPlace(place), openFallbackPin, (p) => displayPlaceName(p, currentLang),
@@ -1316,6 +1330,8 @@ function startMap({
         focusWhenNoChips().focus();
       });
       searchNote.replaceChildren(span, clear);
+      const print = list && list.placeIds.length ? createPrintListButton(list) : undefined;
+      if (print) clear.before(print);
       const save = list && createSaveListButton(list, (message) => {
         const saved = document.createElement('span');
         saved.textContent = message;
@@ -1891,6 +1907,7 @@ function startMap({
         map.getCanvas().focus({ preventScroll: true });
       },
     },
+    (list, opener) => openListPrint(new Set(list.placeIds), opener),
     (p) => displayPlaceName(p, currentLang),
     isOpenUnderActiveFilter,
   );
