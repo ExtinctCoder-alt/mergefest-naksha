@@ -63,6 +63,19 @@ export function eventsOnDay<T extends CampusEvent>(events: T[], day: string): T[
   return events.filter((event) => belongsToDay(event, day)).sort(byTime);
 }
 
+/** The earliest day in Roorkee strictly after `afterDay` that has an event, or null if none. */
+export function nextEventDay(events: readonly CampusEvent[], afterDay: string): string | null {
+  const earliest = nextDay(afterDay);
+  let best: string | null = null;
+  for (const event of events) {
+    const startDay = istDay(Date.parse(event.start));
+    const candidate = startDay > earliest ? startDay : earliest;
+    if (best !== null && candidate >= best) continue;
+    if (belongsToDay(event, candidate)) best = candidate;
+  }
+  return best;
+}
+
 /** Events by place id, keeping their order. */
 export function groupByPlace<T extends CampusEvent>(events: T[]): Map<string, T[]> {
   const groups = new Map<string, T[]>();

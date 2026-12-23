@@ -115,4 +115,131 @@ for (const view of ['map', 'directory'] as const) {
     expect(new URL(page.url()).searchParams.has('date')).toBe(false);
     expect(new URL(page.url()).searchParams.get('time')).toBe(timePreview);
   });
+
+  test(`jumps to the next scheduled event day in the ${view}`, async ({ page }) => {
+    const wednesday = new Date('2026-12-16T12:00:00+05:30');
+    const monday = '2026-12-21';
+    const jumpSchedule = [
+      ...events,
+      { id: 'mon-talk', title: 'Campus walk', place: library, start: `${monday}T15:00+05:30`, end: `${monday}T16:00+05:30` },
+    ];
+    await page.route('**/map/**', route => route.fulfill({ body: '' }));
+    for (const [file, data] of [['events', jumpSchedule], ['closures', closures]] as const) {
+      await page.route(url => url.pathname === `/data/${file}.json` && url.searchParams.has('raw'), route => route.fulfill({
+        contentType: 'text/javascript',
+        body: `export default ${JSON.stringify(JSON.stringify(data))};`,
+      }));
+    }
+    if (view === 'directory') {
+      await page.addInitScript(() => {
+        const canvas = HTMLCanvasElement.prototype;
+        canvas.getContext = new Proxy(canvas.getContext, {
+          apply: (getContext, element, args) =>
+            args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
+        });
+      });
+    }
+    await page.clock.setFixedTime(wednesday);
+    await page.goto(`${url}?time=${timePreview}`);
+    await expect(page.locator(view === 'map' ? '.maplibregl-canvas' : '#no-webgl')).toBeVisible();
+
+    const browse = page.getByRole('button', { name: 'Browse events' });
+    const list = page.locator('#today-list');
+    const nextButton = list.locator('.event-next-day');
+    const status = list.locator('p.sr-only[role="status"]');
+
+    await browse.focus();
+    await page.keyboard.press('Enter');
+    await expect(list.getByText('No upcoming events today.')).toBeVisible();
+    await expect(nextButton).toBeVisible();
+    await expect(nextButton).toHaveText('Next event day (Sat, 19 Dec)');
+
+    await nextButton.focus();
+    await page.keyboard.press('Enter');
+    await expect(list.getByRole('heading')).toHaveText(/Sat, 19 Dec/);
+    await expect(list.locator('li strong')).toHaveText(['Printmaking', 'Paper crafts', 'Astronomy']);
+    await expect(status).toHaveText("What's on Sat, 19 Dec. 3 events.");
+    await expect(page).toHaveURL(new RegExp(`date=${saturday}`));
+    expect(new URL(page.url()).searchParams.get('time')).toBe(timePreview);
+    await expect(nextButton).toBeVisible();
+    await expect(nextButton).toHaveText('Next event day (Mon, 21 Dec)');
+    await expect(nextButton).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(list.getByRole('heading')).toHaveText(/Mon, 21 Dec/);
+    await expect(list.locator('li strong')).toHaveText(['Campus walk']);
+    await expect(status).toHaveText("What's on Mon, 21 Dec. 1 event.");
+    await expect(nextButton).toBeHidden();
+    await expect(list.getByText('No later scheduled events.')).toBeVisible();
+    await expect(list.getByRole('heading')).toBeFocused();
+
+    await chooseDate(page, sunday);
+    await expect(list.getByText('No events on this date.')).toBeVisible();
+    await expect(nextButton).toHaveText('Next event day (Mon, 21 Dec)');
+
+    await page.goBack();
+    await expect(list.getByRole('heading')).toHaveText(/Mon, 21 Dec/);
+    await expect(nextButton).toBeHidden();
+    await expect(list.getByText('No later scheduled events.')).toBeVisible();
+
+    await page.goBack();
+    await expect(list.getByRole('heading')).toHaveText(/Sat, 19 Dec/);
+    await expect(nextButton).toHaveText('Next event day (Mon, 21 Dec)');
+
+    await page.goBack();
+    await expect(list.getByRole('heading')).toHaveText("What's on today");
+    await expect(nextButton).toHaveText('Next event day (Sat, 19 Dec)');
+
+    await page.goForward();
+    await expect(list.getByRole('heading')).toHaveText(/Sat, 19 Dec/);
+    await expect(nextButton).toHaveText('Next event day (Mon, 21 Dec)');
+  });
 }
+
+test('keeps an unsubmitted date when the event list refreshes', async ({ page }) => {
+  const monday = '2026-12-21';
+  const schedule = [
+    ...events,
+    { id: 'mon-talk', title: 'Campus walk', place: library, start: `${monday}T15:00+05:30`, end: `${monday}T16:00+05:30` },
+  ];
+  await page.route('**/map/**', route => route.fulfill({ body: '' }));
+  for (const [file, data] of [['events', schedule], ['closures', closures]] as const) {
+    await page.route(url => url.pathname === `/data/${file}.json` && url.searchParams.has('raw'), route => route.fulfill({
+      contentType: 'text/javascript',
+      body: `export default ${JSON.stringify(JSON.stringify(data))};`,
+    }));
+  }
+  await page.clock.install({ time: new Date(`${saturday}T10:30:00+05:30`) });
+  await page.goto(url);
+  await expect(page.locator('.maplibregl-canvas')).toBeVisible();
+
+  const list = page.locator('#today-list');
+  const dateInput = page.getByLabel('Date in Roorkee');
+  const nextButton = list.locator('.event-next-day');
+  const pending = '2027-01-15';
+
+  await page.getByRole('button', { name: 'Browse events' }).click();
+  await expect(dateInput).toHaveValue(saturday);
+  await expect(list.getByRole('button', { name: /Printmaking.*On now/ })).toBeVisible();
+  await expect(nextButton).toHaveText('Next event day (Mon, 21 Dec)');
+
+  await dateInput.fill(pending);
+  // Let Printmaking end at 11:00 so refresh() runs from the timer.
+  await page.clock.fastForward(31 * 60 * 1000);
+  await expect(list.getByRole('button', { name: /Printmaking/ })).toBeHidden();
+  await expect(dateInput).toHaveValue(pending);
+
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(dateInput).toHaveValue(pending);
+
+  // Advance past Sunday midnight to Monday so refresh() updates the next-day state.
+  await page.clock.fastForward(38 * 60 * 60 * 1000);
+  await expect(nextButton).toBeHidden();
+  await expect(list.getByText('No later scheduled events.')).toBeVisible();
+  await expect(dateInput).toHaveValue(pending);
+
+  // Reopening the dialog resets the input to the active day.
+  await list.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Browse events' }).click();
+  await expect(dateInput).toHaveValue(monday);
+});

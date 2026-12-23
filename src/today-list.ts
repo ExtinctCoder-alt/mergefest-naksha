@@ -1,5 +1,5 @@
 // The "What's on" button and its list of the day's events.
-import { eventsOnDay, eventsToShow, istDay, nextChange, previewDayFrom, type CampusEvent } from './events.ts';
+import { eventsOnDay, eventsToShow, formatDay, istDay, nextChange, nextEventDay, previewDayFrom, type CampusEvent } from './events.ts';
 import { eventRows, eventsHeading, type EventRow } from './events-today.ts';
 import type { Place } from './places.ts';
 
@@ -29,7 +29,17 @@ function eventDatePicker(onChoose: (day: string | null) => void) {
   back.type = 'button';
   back.textContent = 'Back to today';
   back.addEventListener('click', () => onChoose(null));
-  form.append(label, input, show, back);
+  let upcomingDay: string | null = null;
+  const next = document.createElement('button');
+  next.type = 'button';
+  next.className = 'event-next-day';
+  next.addEventListener('click', () => {
+    if (upcomingDay) onChoose(upcomingDay);
+  });
+  const noLater = document.createElement('span');
+  noLater.className = 'event-no-later';
+  noLater.textContent = 'No later scheduled events.';
+  form.append(label, input, show, back, next, noLater);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const day = previewDayFrom(new URLSearchParams({ date: input.value }).toString());
@@ -42,6 +52,18 @@ function eventDatePicker(onChoose: (day: string | null) => void) {
       input.value = day ?? istDay(Date.now());
       if (!day && document.activeElement === back) input.focus();
       back.hidden = day === null;
+    },
+    syncNext(upcoming: string | null, onNextHidden: () => void) {
+      upcomingDay = upcoming;
+      if (upcoming) {
+        next.textContent = `Next event day (${formatDay(upcoming)})`;
+        next.hidden = false;
+        noLater.hidden = true;
+      } else {
+        if (document.activeElement === next) onNextHidden();
+        next.hidden = true;
+        noLater.hidden = false;
+      }
     },
   };
 }
@@ -78,33 +100,45 @@ export function setUpTodayList<T extends CampusEvent>(
   body.append(list);
   const picker = onChooseDay && eventDatePicker(onChooseDay);
   const empty = document.createElement('p');
+  const status = document.createElement('p');
   if (picker) {
     empty.className = 'event-list-empty';
     empty.setAttribute('role', 'status');
     body.append(empty);
+    status.className = 'sr-only';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.setAttribute('aria-atomic', 'true');
   }
 
   dialog.setAttribute('aria-labelledby', title.id);
   dialog.append(header);
   if (picker) dialog.append(picker.form);
   dialog.append(body);
+  if (picker) dialog.append(status);
   button.addEventListener('click', () => {
     picker?.sync(previewDay);
+    picker?.syncNext(nextEventDay(events, previewDay ?? istDay(Date.now())), () => title.focus());
+    if (picker) status.textContent = '';
     dialog.showModal();
     body.scrollTop = 0;
     title.focus();
   });
 
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastShownCount = 0;
   function refresh(): void {
     const now = Date.now();
     const shown = previewDay ? eventsOnDay(events, previewDay) : eventsToShow(events, now);
+    const upcoming = nextEventDay(events, previewDay ?? istDay(now));
+    lastShownCount = shown.length;
     // Rebuilding the list drops focus, so remember which row had it.
     const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
 
     title.textContent = text.heading(previewDay);
     button.textContent = picker ? text.label : `${text.label} (${shown.length})`;
     if (picker) {
+      picker.syncNext(upcoming, () => title.focus());
       empty.textContent = shown.length ? '' : previewDay ? 'No events on this date.' : 'No upcoming events today.';
       empty.hidden = shown.length > 0;
     }
@@ -162,5 +196,9 @@ export function setUpTodayList<T extends CampusEvent>(
     previewDay = day;
     picker?.sync(day);
     refresh();
+    if (picker && dialog.open) {
+      status.textContent =
+        lastShownCount > 0 ? `${title.textContent}. ${lastShownCount} ${lastShownCount === 1 ? 'event' : 'events'}.` : '';
+    }
   };
 }

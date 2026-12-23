@@ -11,6 +11,7 @@ import {
   groupByPlace,
   istDay,
   nextChange,
+  nextEventDay,
   previewDayFrom,
   type CampusEvent,
 } from '../src/events.ts';
@@ -117,4 +118,66 @@ test('shows dates for an event over several days', () => {
   assert.equal(formatEventTime(lateShow, true), 'Sun, 20 Dec, 10:00 pm – Mon, 21 Dec, 1:00 am');
   const fest = { ...quiz, start: '2026-12-19T09:00+05:30', end: '2026-12-21T18:00+05:30' };
   assert.equal(formatEventTime(fest), 'Sat, 19 Dec, 9:00 am – Mon, 21 Dec, 6:00 pm');
+});
+
+test('finds the next day in Roorkee with events following existing day rules', () => {
+  const satMorning: CampusEvent = {
+    id: 'sat-morning',
+    title: 'Saturday workshop',
+    place: 'central-library',
+    start: '2026-12-19T10:00+05:30',
+    end: '2026-12-19T12:00+05:30',
+  };
+  const satLate: CampusEvent = {
+    id: 'sat-late',
+    title: 'Saturday late film',
+    place: 'convocation-hall',
+    start: '2026-12-19T22:00+05:30',
+    end: '2026-12-20T01:00+05:30',
+  };
+  const satUntilFiveAm: CampusEvent = {
+    id: 'sat-five-am',
+    title: 'Saturday jam',
+    place: 'convocation-hall',
+    start: '2026-12-19T22:00+05:30',
+    end: '2026-12-20T05:00+05:30',
+  };
+  const satUntilSixAm: CampusEvent = {
+    id: 'sat-six-am',
+    title: 'Saturday hackathon',
+    place: 'convocation-hall',
+    start: '2026-12-19T22:00+05:30',
+    end: '2026-12-20T06:00+05:30',
+  };
+  const monTalk: CampusEvent = {
+    id: 'mon-talk',
+    title: 'Monday talk',
+    place: 'central-library',
+    start: '2026-12-21T15:00+05:30',
+    end: '2026-12-21T16:00+05:30',
+  };
+  const fest: CampusEvent = {
+    id: 'fest',
+    title: 'Three-day fest',
+    place: 'convocation-hall',
+    start: '2026-12-23T09:00+05:30',
+    end: '2026-12-25T18:00+05:30',
+  };
+
+  // Schedule gap, multiple events on one day, and late-night ending at/before 5 am
+  const schedule = [monTalk, satLate, satMorning, satUntilFiveAm];
+  assert.equal(nextEventDay(schedule, '2026-12-16'), '2026-12-19');
+  assert.equal(nextEventDay(schedule, '2026-12-19'), '2026-12-21');
+  assert.equal(nextEventDay(schedule, '2026-12-21'), null);
+  assert.equal(nextEventDay([], '2026-12-16'), null);
+
+  // Overnight ending after 5 am counts on the next day
+  assert.equal(nextEventDay([satUntilSixAm], '2026-12-19'), '2026-12-20');
+  assert.equal(nextEventDay([satUntilSixAm], '2026-12-20'), null);
+
+  // Multi-day event spans each included day
+  assert.equal(nextEventDay([fest], '2026-12-21'), '2026-12-23');
+  assert.equal(nextEventDay([fest], '2026-12-23'), '2026-12-24');
+  assert.equal(nextEventDay([fest], '2026-12-24'), '2026-12-25');
+  assert.equal(nextEventDay([fest], '2026-12-25'), null);
 });
