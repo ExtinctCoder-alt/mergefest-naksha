@@ -235,6 +235,56 @@ test('directory search still works when the index request fails', async t => {
   assert.deepEqual(chosen, samplePlaces);
 });
 
+test('a failed index request is retried by the next search, and a loaded index is kept', async t => {
+  let loads = 0;
+  const { input, list, status, cleanup } = createSearchFixture(undefined, samplePlaces, {
+    load: async () => {
+      if (++loads === 1) throw new Error('offline');
+      return [mapped];
+    },
+    choose() {},
+  });
+  t.after(cleanup);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  input.dispatch('focus');
+  input.value = 'lecture hall';
+  input.dispatch('input');
+  input.dispatch('keydown', { key: 'ArrowDown' });
+  const [row] = list.children;
+  await settle();
+  // The failure leaves the rows and the highlighted one alone.
+  assert.equal(list.children[0], row);
+  assert.equal(input.attributes.get('aria-activedescendant'), row!.id);
+  assert.equal(status.textContent, '1 match');
+
+  input.dispatch('input');
+  await settle();
+  assert.equal(loads, 2);
+  assert.equal(status.textContent, '2 matches');
+
+  input.dispatch('focus');
+  input.dispatch('input');
+  await settle();
+  assert.equal(loads, 2);
+});
+
+test('focusing the search again retries a failed index request', async t => {
+  let loads = 0;
+  const { input, cleanup } = createSearchFixture(undefined, samplePlaces, {
+    load: async () => {
+      if (++loads === 1) throw new Error('offline');
+      return [mapped];
+    },
+    choose() {},
+  });
+  t.after(cleanup);
+  for (let i = 0; i < 3; i++) {
+    input.dispatch('focus');
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(loads, 2);
+});
+
 test('category results expose their label and count and support keyboard selection', () => {
   const { input, list, status, chosen, cleanup } = createSearchFixture();
   try {

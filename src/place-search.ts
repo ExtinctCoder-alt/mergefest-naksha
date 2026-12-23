@@ -40,7 +40,7 @@ export function setUpPlaceSearch(
   mapSearch?: { load: () => Promise<unknown>; choose: (row: MapResult) => void },
 ): { refresh: () => void } {
   let matches: Choice[] = [];
-  let index: MappedBuilding[] = [];
+  let index: MappedBuilding[] | undefined;
   let loading = false;
   let mapIndex: MapResult[] | undefined;
   let loadingMap = false;
@@ -101,7 +101,7 @@ export function setUpPlaceSearch(
     const pool = isPlaceVisible ? places.filter(isPlaceVisible) : places;
     const found = findPlaces(pool, input.value);
     const features = findByMapName(mapIndex ?? [], input.value);
-    const mapped = findBuildings(index, places, input.value);
+    const mapped = findBuildings(index ?? [], places, input.value);
     const showAll: Choice[] = showAllOnMap?.available() && canShowAll(found)
       ? [{ id: 'place-result-show-all', label: showAllLabel(found.length), detail: '', choose: () => chooseAll(found), showAll: true }]
       : [];
@@ -151,7 +151,21 @@ export function setUpPlaceSearch(
     list.scrollTop = scroll;
   }
 
+  async function loadBuildingIndex(): Promise<void> {
+    if (!buildings || index || loading) return;
+    loading = true;
+    try {
+      index = await buildings.load();
+    } catch {
+      // Retry on the next focus or search.
+    }
+    loading = false;
+    // A failure adds no rows, so leave any results on screen alone.
+    if (index || matches.length === 0) refreshMatches();
+  }
+
   function showResults(loadIndexes = false): void {
+    if (loadIndexes && normalizePlaceQuery(input.value)) void loadBuildingIndex();
     if (loadIndexes && mapSearch && !mapIndex && !loadingMap && normalizePlaceQuery(input.value)) {
       loadingMap = true;
       void mapSearch.load().then(data => {
@@ -228,18 +242,7 @@ export function setUpPlaceSearch(
 
   syncClearButton();
 
-  if (buildings) {
-    input.addEventListener('focus', async () => {
-      loading = true;
-      try {
-        index = await buildings.load();
-      } catch {
-        index = [];
-      }
-      loading = false;
-      refreshMatches();
-    }, { once: true });
-  }
+  input.addEventListener('focus', () => void loadBuildingIndex());
 
   function activate(index: number): void {
     options[activeIndex]?.setAttribute('aria-selected', 'false');

@@ -95,6 +95,21 @@ test.describe('mapped building links', () => {
     await expect(page.locator('.maplibregl-popup')).toContainText('State Bank of India');
   });
 
+  test('search finds mapped buildings after the first load fails', async ({ page }) => {
+    let requests = 0;
+    await page.route('**/buildings.json', route => route.fulfill({ json: ++requests === 1 ? [] : blocks }));
+    await page.goto('/?date=2026-12-20');
+    const search = page.locator('#place-search');
+    const failed = page.waitForResponse('**/buildings.json');
+    await search.focus();
+    await failed;
+    await search.fill('Lab Block');
+    await expect(page.locator('#building-result-relation-12')).toBeVisible();
+    await search.fill('Lab');
+    await expect(page.locator('#building-result-relation-12')).toBeVisible();
+    expect(requests).toBe(2);
+  });
+
   test('directory entries work without the index and missing buildings leave search usable', async ({ page }) => {
     let requests = 0;
     await page.route('**/buildings.json', route => route.fulfill({ json: ++requests === 1 ? [] : blocks }));
