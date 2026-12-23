@@ -669,3 +669,138 @@ test('desktop toolbar collapses into compact search bar, persists across reloads
   await expect(titlePanel).toBeVisible();
   await expect(moreButton).toHaveAttribute('aria-expanded', 'true');
 });
+
+test.describe('browse rooms and floors from popup and details card', () => {
+  test.use({ startOnMap: false });
+
+  for (const textOnly of [false, true]) {
+    test(`lazy-loads index on open and browses floors in ${textOnly ? 'text' : 'map'} view`, async ({ page }) => {
+      if (textOnly) await page.addInitScript(() => {
+        const canvas = HTMLCanvasElement.prototype;
+        canvas.getContext = new Proxy(canvas.getContext, {
+          apply: (get, el, args) => args[0] === 'webgl2' ? null : Reflect.apply(get, el, args),
+        });
+      });
+      const requests: string[] = [];
+      await page.route('**/indoor/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        requests.push(path);
+        if (path === '/indoor/rooms.json') {
+          return route.fulfill({ json: [
+            { building: 'apj-abdul-kalam-block', name: 'A.P.J. Abdul Kalam Block', id: 'a', label: 'G01', aliases: [], floorLabel: 'Ground floor' },
+          ] });
+        }
+        return route.fulfill({ path: 'test/fixtures/sample-hall.json' });
+      });
+
+      await page.goto('/');
+      await expect(page.locator('#place-search')).toBeVisible();
+      expect(requests).toEqual([]);
+
+      const container = textOnly ? page.locator('#no-webgl-place-details') : page.locator('.maplibregl-popup');
+
+      // Place without indoor data loads rooms.json once and shows no button.
+      await page.locator('#place-search').fill('State Bank');
+      await page.locator('#place-result-sbi').click();
+      await expect(container).toContainText('State Bank of India');
+      await expect.poll(() => requests).toEqual(['/indoor/rooms.json']);
+      await expect(container.getByRole('button', { name: 'Rooms & floors' })).toHaveCount(0);
+
+      // Place with indoor data shows the button without fetching its building file yet.
+      await page.locator('#place-search').fill('A.P.J. Abdul Kalam Block');
+      await page.locator('#place-result-apj-abdul-kalam-block').click();
+      const roomsButton = container.getByRole('button', { name: 'Rooms & floors' });
+      await expect(roomsButton).toBeVisible();
+      expect(requests).toEqual(['/indoor/rooms.json']);
+
+      // Keyboard activation opens the first floor unselected and Escape restores focus.
+      await roomsButton.focus();
+      await page.keyboard.press('Enter');
+      const panel = page.getByRole('dialog', { name: 'A.P.J. Abdul Kalam Block' });
+      await expect(panel.locator('h3')).toHaveText('Ground floor');
+      await expect(panel).toContainText('Choose a room for directions.');
+      await expect(panel.getByRole('button', { name: 'Ground floor' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(panel.getByRole('button', { name: 'G01' })).toHaveAttribute('aria-pressed', 'false');
+      expect(requests).toEqual(['/indoor/rooms.json', '/indoor/apj-abdul-kalam-block.json']);
+
+      await panel.getByRole('button', { name: 'G01' }).click();
+      await expect(panel.locator('h3')).toHaveText('G01 · Ground floor');
+      await panel.getByRole('button', { name: 'First floor' }).click();
+      await expect(panel.locator('h3')).toHaveText('First floor');
+      await expect(panel).toContainText('No toilet on this floor');
+
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0);
+      await expect(container).toBeVisible();
+      await expect(roomsButton).toBeFocused();
+    });
+  }
+
+  test('hides the button when rooms.json fails and retries on the next open', async ({ page }) => {
+    let attempts = 0;
+    await page.route('**/indoor/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/indoor/rooms.json') {
+        attempts++;
+        if (attempts === 1) return route.fulfill({ body: 'invalid json' });
+        return route.fulfill({ json: [
+          { building: 'apj-abdul-kalam-block', name: 'A.P.J. Abdul Kalam Block', id: 'a', label: 'G01', aliases: [], floorLabel: 'Ground floor' },
+        ] });
+      }
+      return route.fulfill({ path: 'test/fixtures/sample-hall.json' });
+    });
+
+    await page.goto('/#apj-abdul-kalam-block');
+    const popup = page.locator('.maplibregl-popup');
+    await expect(popup).toContainText('A.P.J. Abdul Kalam Block');
+    await expect.poll(() => attempts).toBe(1);
+    await expect(popup.getByRole('button', { name: 'Rooms & floors' })).toHaveCount(0);
+
+    await popup.locator('.maplibregl-popup-close-button').click();
+    await page.locator('#place-search').fill('A.P.J. Abdul Kalam Block');
+    await page.locator('#place-result-apj-abdul-kalam-block').click();
+    await expect.poll(() => attempts).toBe(2);
+    await expect(popup.getByRole('button', { name: 'Rooms & floors' })).toBeVisible();
+  });
+
+  for (const viewport of [{ width: 360, height: 740 }, { width: 740, height: 360 }]) {
+    test(`keeps popup usable at ${viewport.width}x${viewport.height} with Rooms & floors and Weekly hours open`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.route('**/indoor/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === '/indoor/rooms.json') {
+          return route.fulfill({ json: [
+            { building: 'sbi', name: 'State Bank of India', id: 'a', label: 'G01', aliases: [], floorLabel: 'Ground floor' },
+          ] });
+        }
+        return route.fulfill({ path: 'test/fixtures/sample-hall.json' });
+      });
+
+      await page.goto('/#sbi');
+      const popup = page.locator('.maplibregl-popup');
+      const place = popup.locator('.place');
+      const roomsButton = popup.getByRole('button', { name: 'Rooms & floors' });
+      await expect(roomsButton).toBeVisible();
+      await popup.getByText('Weekly hours', { exact: true }).click();
+      await expect(popup.locator('.weekly-hours')).toHaveAttribute('open', '');
+
+      // Opening Weekly hours triggers keepPopupClear in requestAnimationFrame; poll until it settles.
+      await expect.poll(() => place.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const btn = el.querySelector('.place-rooms-button')!.getBoundingClientRect();
+        return {
+          fitsX: el.scrollWidth <= el.clientWidth + 1 && rect.left >= -1 && rect.right <= window.innerWidth + 1,
+          fitsY: rect.top >= -1 && rect.bottom <= window.innerHeight + 1,
+          buttonVisible: btn.width > 0 && btn.height > 0,
+        };
+      })).toEqual({ fitsX: true, fitsY: true, buttonVisible: true });
+
+      await roomsButton.scrollIntoViewIfNeeded();
+      await roomsButton.click();
+      const panel = page.getByRole('dialog', { name: 'State Bank of India' });
+      await expect(panel.locator('h3')).toHaveText('Ground floor');
+      await panel.getByRole('button', { name: 'Close' }).click();
+      await expect(roomsButton).toBeFocused();
+    });
+  }
+});

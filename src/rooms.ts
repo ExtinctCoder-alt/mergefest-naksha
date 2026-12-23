@@ -37,6 +37,10 @@ export function roomQuery(text: string): boolean {
   return /\d/.test(text) || /\broom\b/i.test(text);
 }
 
+export function hasIndoorRooms(index: RoomMatch[], buildingId: string): boolean {
+  return index.some(room => room.building === buildingId);
+}
+
 export function findRooms(index: RoomMatch[], text: string): RoomMatch[] {
   if (!roomQuery(text)) return [];
   const query = normalizePlaceQuery(text.replace(/\broom\b/i, ''));

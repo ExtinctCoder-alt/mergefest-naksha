@@ -1,4 +1,4 @@
-import type { RoomMatch } from './rooms.ts';
+import { hasIndoorRooms, type RoomMatch } from './rooms.ts';
 import type {
   ExpressionSpecification,
   GeoJSONSource,
@@ -289,10 +289,23 @@ const previewPlaceId = initialPlace && new URLSearchParams(window.location.searc
 const savedView = linksToSomething(window.location) ? undefined : readSavedView();
 
 const indoorRoot = new URL(import.meta.env.BASE_URL + 'indoor/', location.href);
-async function loadRooms(): Promise<RoomMatch[]> {
-  const response = await fetch(new URL('rooms.json', indoorRoot));
-  if (!response.ok) throw new Error('Room index unavailable');
-  return response.json();
+let roomsPromise: Promise<RoomMatch[]> | undefined;
+let fallbackDetailsToken = 0;
+
+function loadRooms(): Promise<RoomMatch[]> {
+  if (!roomsPromise) {
+    roomsPromise = fetch(new URL('rooms.json', indoorRoot))
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Room index unavailable');
+        return response.json() as Promise<RoomMatch[]>;
+      })
+      .catch((error) => {
+        // Clear failed requests so a later search or popup open can retry.
+        roomsPromise = undefined;
+        throw error;
+      });
+  }
+  return roomsPromise;
 }
 
 function openRoom(room: RoomMatch): void {
@@ -301,6 +314,34 @@ function openRoom(room: RoomMatch): void {
   clearFallbackPin();
   void import('./room-panel.ts').then(({ showRoom }) => showRoom(room, indoorRoot, searchInput))
     .catch(() => { searchStatus.textContent = 'Room directions unavailable. Please try again.'; });
+}
+
+function openBuildingRooms(place: Place, trigger: HTMLButtonElement): void {
+  showActions(false);
+  void import('./room-panel.ts')
+    .then(({ showRoom }) => showRoom(
+      { building: place.properties.id, name: displayPlaceName(place, currentLang) },
+      indoorRoot,
+      trigger,
+    ))
+    .catch(() => {});
+}
+
+function attachRoomsAction(actions: HTMLElement, place: Place, isActive: () => boolean): void {
+  void loadRooms()
+    .then((index) => {
+      if (!isActive() || !actions.isConnected || !hasIndoorRooms(index, place.properties.id)) return;
+      if (actions.querySelector('.place-rooms-button')) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'place-share-button place-rooms-button';
+      button.textContent = 'Rooms & floors';
+      button.addEventListener('click', () => openBuildingRooms(place, button));
+      const status = actions.querySelector('.place-share-status');
+      if (status) actions.insertBefore(button, status);
+      else actions.append(button);
+    })
+    .catch(() => {});
 }
 
 const mapRoot = new URL(import.meta.env.VITE_MAP_BASE || import.meta.env.BASE_URL + 'map/', location.href);
@@ -664,6 +705,7 @@ function openFallbackFeature(feature: MappedBuilding | MapResult): void {
 }
 
 function clearFallbackPlace(): void {
+  fallbackDetailsToken++;
   syncOverview?.();
   window.clearInterval(fallbackHours?.timer);
   fallbackHours = undefined;
@@ -2710,14 +2752,23 @@ function startMap({
     const list = placeEvents(place);
     if (list) root.append(list);
 
+    let popupClosed = false;
     appendOsmLink(root, osm);
-    root.append(createPlaceActions(place));
+    const actions = createPlaceActions(place);
+    root.append(actions);
+    attachRoomsAction(actions, place, () => !popupClosed);
     const hours = appendHours(root, place.properties.id, opening_hours);
     const nearby = createNearbyList(place, (next) => selectPlace(next, map.getCanvas()));
     if (nearby) root.append(nearby);
     root.append(createReportLink(place));
 
-    return { element: root, cleanup: () => window.clearInterval(hours?.timer) };
+    return {
+      element: root,
+      cleanup: () => {
+        popupClosed = true;
+        window.clearInterval(hours?.timer);
+      },
+    };
   }
 
   // Follow a link or Back pressed while MapLibre was still downloading. Does nothing if the address is the same.
@@ -2979,8 +3030,11 @@ function showPlaceDetails(place: Place): void {
   const eventsHere = placeEvents(place);
   if (eventsHere) placeDetails.append(eventsHere);
 
+  const token = ++fallbackDetailsToken;
   appendOsmLink(placeDetails, place.properties.osm);
-  placeDetails.append(createPlaceActions(place));
+  const actions = createPlaceActions(place);
+  placeDetails.append(actions);
+  attachRoomsAction(actions, place, () => token === fallbackDetailsToken && fallbackPlace?.properties.id === place.properties.id);
   fallbackHours = appendHours(placeDetails, place.properties.id, place.properties.opening_hours);
   const nearby = createNearbyList(place, (next) => openFallbackPlace(next), { open: true });
   if (nearby) placeDetails.append(nearby);

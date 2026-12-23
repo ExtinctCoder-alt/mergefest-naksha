@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { checkIndoor, indoorFiles } from '../scripts/indoor.ts';
-import { findRooms, roomQuery, type Indoor, type RoomMatch } from '../src/rooms.ts';
+import { showRoom } from '../src/room-panel-view.ts';
+import { findRooms, hasIndoorRooms, roomQuery, type Indoor, type RoomMatch } from '../src/rooms.ts';
 
 const fixture: Indoor = JSON.parse(readFileSync('test/fixtures/sample-hall.json', 'utf8'));
 
@@ -94,4 +95,192 @@ test('an upstairs room must refer to an entrance facility in the building', () =
   const data = structuredClone(fixture);
   data.rooms[1]!.entrance = 'Stairs';
   assert.ok(checkIndoor(data).includes('b: unknown entrance Stairs'));
+});
+
+test('hasIndoorRooms checks whether a building has indexed rooms', () => {
+  const index: RoomMatch[] = [
+    { building: 'sample-hall', name: 'Sample Hall', id: 'a', label: 'G01', aliases: [], floorLabel: 'Ground floor' },
+  ];
+  assert.equal(hasIndoorRooms(index, 'sample-hall'), true);
+  assert.equal(hasIndoorRooms(index, 'other-hall'), false);
+  assert.equal(hasIndoorRooms([], 'sample-hall'), false);
+});
+
+class FakeNode {
+  tag: string;
+  className = '';
+  type = '';
+  textContent = '';
+  dataset: Record<string, string> = {};
+  attrs = new Map<string, string>();
+  children: FakeNode[] = [];
+  listeners = new Map<string, (() => void)[]>();
+  open = false;
+  scrollTop = 0;
+  removed = false;
+  focused = false;
+
+  constructor(tag: string) {
+    this.tag = tag;
+  }
+
+  append(...nodes: (FakeNode | string)[]): void {
+    for (const node of nodes) {
+      this.children.push(typeof node === 'string' ? textNode(node) : node);
+    }
+  }
+
+  replaceChildren(...nodes: (FakeNode | string)[]): void {
+    this.children = [];
+    this.append(...nodes);
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attrs.set(name, value);
+  }
+
+  getAttribute(name: string): string | undefined {
+    return this.attrs.get(name);
+  }
+
+  addEventListener(type: string, listener: () => void): void {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
+  }
+
+  click(): void {
+    for (const listener of this.listeners.get('click') ?? []) listener();
+  }
+
+  showModal(): void {
+    this.open = true;
+  }
+
+  close(): void {
+    this.open = false;
+    const listeners = this.listeners.get('close') ?? [];
+    this.listeners.delete('close');
+    for (const listener of listeners) listener();
+  }
+
+  remove(): void {
+    this.removed = true;
+  }
+
+  focus(): void {
+    this.focused = true;
+  }
+
+  all(): FakeNode[] {
+    return [this, ...this.children.flatMap(child => child.all())];
+  }
+
+  querySelectorAll(selector: string): FakeNode[] {
+    return this.all().filter(node => node !== this && node.tag === selector);
+  }
+
+  querySelector(selector: string): FakeNode | undefined {
+    if (selector === 'button[aria-pressed="true"]') {
+      return this.all().find(node => node.tag === 'button' && node.getAttribute('aria-pressed') === 'true');
+    }
+    return this.querySelectorAll(selector)[0];
+  }
+}
+
+function textNode(text: string): FakeNode {
+  const node = new FakeNode('#text');
+  node.textContent = text;
+  return node;
+}
+
+function withFakeDom(
+  fetchImpl: (url: URL) => Promise<{ ok: boolean; json: () => Promise<unknown> }>,
+  run: (body: FakeNode) => Promise<void>,
+) {
+  const origDoc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const origFetch = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
+  const body = new FakeNode('body');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      body,
+      createElement: (tag: string) => new FakeNode(tag),
+      createElementNS: (_ns: string, tag: string) => new FakeNode(tag),
+    },
+  });
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    value: fetchImpl,
+  });
+  return run(body).finally(() => {
+    if (origDoc) Object.defineProperty(globalThis, 'document', origDoc);
+    else Reflect.deleteProperty(globalThis, 'document');
+    if (origFetch) Object.defineProperty(globalThis, 'fetch', origFetch);
+    else Reflect.deleteProperty(globalThis, 'fetch');
+  });
+}
+
+test('showRoom without an id opens the first floor unselected, lets users browse, and restores focus', async () => {
+  const requested: string[] = [];
+  await withFakeDom(
+    async (url) => {
+      requested.push(url.href);
+      return { ok: true, json: async () => fixture };
+    },
+    async (body) => {
+      const trigger = new FakeNode('button');
+      await showRoom({ building: 'sample-hall', name: 'Sample Hall' }, new URL('https://example.test/indoor/'), trigger as unknown as HTMLElement);
+      assert.deepEqual(requested, ['https://example.test/indoor/sample-hall.json']);
+      const dialog = body.children[0]!;
+      assert.equal(dialog.tag, 'dialog');
+      assert.equal(dialog.getAttribute('aria-label'), 'Sample Hall');
+      const heading = () => dialog.all().find(n => n.tag === 'h3')!.textContent;
+      assert.equal(heading(), 'Ground floor');
+      assert.ok(dialog.all().some(n => n.tag === 'p' && n.textContent === 'Choose a room for directions.'));
+      assert.ok(dialog.all().some(n => n.tag === 'p' && n.textContent.includes('West gate')));
+
+      const buttons = () => dialog.querySelectorAll('button');
+      const groundTab = () => buttons().find(b => b.dataset.floor === 'g')!;
+      const firstTab = () => buttons().find(b => b.dataset.floor === 'first')!;
+      assert.equal(groundTab().getAttribute('aria-pressed'), 'true');
+      assert.equal(firstTab().getAttribute('aria-pressed'), 'false');
+
+      const g01 = buttons().find(b => b.textContent === 'G01')!;
+      assert.equal(g01.getAttribute('aria-pressed'), 'false');
+      g01.click();
+      assert.equal(heading(), 'G01 · Ground floor');
+      assert.ok(dialog.all().some(n => n.tag === 'p' && n.textContent.includes('Take the first door on the left.')));
+      assert.equal(buttons().find(b => b.textContent === 'G01')!.getAttribute('aria-pressed'), 'true');
+      assert.equal(buttons().find(b => b.textContent === 'G01')!.focused, true);
+
+      firstTab().click();
+      assert.equal(heading(), 'First floor');
+      assert.equal(groundTab().getAttribute('aria-pressed'), 'false');
+      assert.equal(firstTab().getAttribute('aria-pressed'), 'true');
+      assert.ok(dialog.all().some(n => n.tag === 'p' && n.textContent === 'Choose a room for directions.'));
+      assert.ok(dialog.all().some(n => n.tag === 'p' && n.textContent.includes('No toilet on this floor')));
+      const room101 = buttons().find(b => b.textContent === '101')!;
+      assert.equal(room101.getAttribute('aria-pressed'), 'false');
+
+      const close = buttons().find(b => b.textContent === 'Close')!;
+      close.click();
+      assert.equal(dialog.removed, true);
+      assert.equal(trigger.focused, true);
+    },
+  );
+});
+
+test('showRoom shows an unavailable message when the building file fails to load', async () => {
+  await withFakeDom(
+    async () => ({ ok: false, json: async () => ({}) }),
+    async (body) => {
+      const trigger = new FakeNode('button');
+      await showRoom({ building: 'missing', name: 'Missing Hall' }, new URL('https://example.test/indoor/'), trigger as unknown as HTMLElement);
+      const dialog = body.children[0]!;
+      assert.ok(dialog.all().some(n => n.tag === 'section' && n.textContent.includes('Room directions unavailable')));
+      dialog.querySelectorAll('button').find(b => b.textContent === 'Close')!.click();
+      assert.equal(trigger.focused, true);
+    },
+  );
 });
