@@ -1,0 +1,46 @@
+{
+  "osm": "way/1080933906",
+  "outline": [[13.7,10.4],[13.4,19.1],[47.3,19.9],[46.4,54.2],[0.9,53],[0,87.5],[81.6,89.6],[100,77.6],[96.9,21.1],[53.3,23.5],[42,11.1],[13.7,10.4]],
+  "floors": {
+    "0": {
+      "label": "Ground floor (0)",
+      "checked": "2026-12-23",
+      "corridors": [
+        [[99,68],[4,68]],
+        [[55,68],[55,57],[51,57],[51,32],[60,32]],
+        [[51,51],[47,51]],
+        [[81,68],[81,76],[55,76],[55,68]],
+        [[68,76],[68,83]]
+      ],
+      "facilities": [
+        {"kind": "entrance", "label": "APJ gate", "at": [87,68]},
+        {"kind": "stairs", "label": "Stairs", "at": [66,68]},
+        {"kind": "lift", "label": "Lift", "at": [68,83]},
+        {"kind": "courtyard", "label": "Open air", "at": [66,46]},
+        {"kind": "toilet", "label": "Toilets", "at": [60,32]}
+      ]
+    }
+  },
+  "rooms": [
+    {
+      "id": "001", "label": "001", "aliases": [], "floor": "0", "at": [87,47],
+      "entrance": "APJ gate",
+      "directions": "Enter through the gate behind the Central Library. Room 001 is immediately on your right, before the stairs."
+    },
+    {
+      "id": "003", "label": "003", "aliases": [], "floor": "0", "at": [44,80],
+      "entrance": "APJ gate",
+      "directions": "From the gate behind the Central Library, take the stairs or ramp down. Walk straight with the courtyard on your right. Room 003 is on your left before 004."
+    },
+    {
+      "id": "004", "label": "004", "aliases": [], "floor": "0", "at": [18,79],
+      "entrance": "APJ gate",
+      "directions": "From the gate behind the Central Library, take the stairs or ramp down. Continue straight past 003 on your left. Room 004 is farther along the same side."
+    },
+    {
+      "id": "005", "label": "005", "aliases": [], "floor": "0", "at": [47,51], "labelAt": [22,44],
+      "entrance": "APJ gate",
+      "directions": "From the gate behind the Central Library, go down the stairs and walk a few steps ahead. Turn left into the corridor beside the courtyard. Room 005 is at the start. The far end joins the corridor to the toilets."
+    }
+  ]
+}

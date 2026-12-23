@@ -45,6 +45,7 @@ export function checkIndoor(data: Indoor): string[] {
   for (const room of data.rooms) {
     if (!Object.hasOwn(data.floors, room.floor)) errors.push(`${room.id}: unknown floor`);
     if (!point(room.at) || !isInsidePolygon(room.at, [ring], [])) errors.push(`${room.id}: outside building`);
+    if (room.labelAt !== undefined && !point(room.labelAt)) errors.push(`${room.id}: invalid label position`);
     if (!/^[a-z0-9-]+$/.test(room.id ?? '') || !room.label?.trim() || !room.entrance?.trim() || !room.directions?.trim() ||
         !Array.isArray(room.aliases) || !room.aliases.every(a => typeof a === 'string' && a.trim())) {
       errors.push(`${room.id}: incomplete room`);

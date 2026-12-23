@@ -154,34 +154,46 @@ This data is derived from OpenStreetMap and is available under the [Open Databas
 
 ## Indoor room surveys
 
-Use one file in `data/indoor/<place-id>.json` per mapped building. For the New
-Lecture Hall Complex the filename is `lecture-hall-complex.json` and the
-`osm` reference is `way/309750616`. See the [fictional example](../test/fixtures/sample-hall.json)
-for the shape. Keep all test records under `test/`.
+Use one file in `data/indoor/<place-id>.json` per mapped building. Match the
+filename and `osm` reference to the same entry in `places.geojson`. For example,
+[A.P.J. Abdul Kalam Block](indoor/apj-abdul-kalam-block.json) (New LHC) uses
+`way/1080933906`. Gargi Block (LHC) uses `lecture-hall-complex` and `way/309750616`.
+Keep test records like the [fictional example](../test/fixtures/sample-hall.json)
+under `test/`.
 
 1. Match the place to its building outline in OpenStreetMap. Project the
    outline locally with north up, then translate and scale it uniformly to fit
    a 100 by 100 square. Coordinates are [x, y] from the top left, increasing
    right and down. Repeat the first point to close the outline. Use the same
    reference frame on each floor. Include OpenStreetMap attribution.
-2. Walk the public corridors from a signed entrance, noting turns, door order
-   and sides. Check the order on the return walk and compare routes from the
-   other entrances. Exclude private rooms, individual offices and restricted
-   areas. Never trace institute floor plans. Show corridor-level estimates.
-3. In `floors`, give each floor a stable key, signed label and `checked` visit
-   date (YYYY-MM-DD). Draw corridors as arrays of points. Each facility has
-   a `kind` (stairs, lift, toilet or entrance), a public label and an `at`
-   point. Record stairs on each floor. If a walkthrough confirms there is
-   no lift or toilet, list the missing kind in `absent`, for example
+2. You can map public lecture rooms from memory or by walking the corridors.
+   Start at a public entrance and note the turns, which side each door is on
+   and the order of the rooms. Rough positions are fine. Check uncertain
+   details with classmates and leave out any room you can't confirm. Don't
+   guess room numbers, use chatbot answers or trace floor plans. Leave out
+   offices, server rooms and other restricted spaces.
+3. In `floors`, give each floor a stable key and the label on its signs. Set
+   `checked` to the date (YYYY-MM-DD) you last confirmed the layout with
+   someone who knows the floor or checked it in person. Draw corridors as
+   arrays of points. Each facility has a `kind` (stairs, lift, toilet,
+   entrance or courtyard), a public label and an `at` point. Use a courtyard
+   marker for an open-air area that helps people find their way. Record
+   stairs on each floor.
+   If you've confirmed there is no lift or toilet, list the missing kind
+   in `absent`, for example
    `"absent": ["toilet"]`. An unchecked facility is not a confirmed absence.
    Never list a facility as both present and absent.
 4. Each room needs a unique stable lowercase ID, label, aliases array, floor
    key, position, nearest public entrance and self-contained directions.
+   If the number would cover a corridor, put `at` at the doorway inside
+   the outline and set `labelAt` to a clear spot in the diagram. A line
+   connects the label to the door.
    The entrance must exactly match an `entrance` facility label on any floor
-   in this building. The search index uses the place name and aliases for
-   “LHC 101” automatically. Numbered searches and queries containing “room” load
+   in this building. The search index uses the place name and aliases
+   automatically, so “New LHC 005” and “APJ 005” find the same room.
+   Numbered searches and queries containing “room” load
    the separate room index. A plain building search stays in place search.
-5. For a correction, revisit the affected floor, update its date and edit
+5. For a correction, confirm the change, update the floor's date and edit
    the record in place. Keep a former number as an alias only while unused.
    Remove rooms that become private. Run `npm run check-data` and
    `npm run build`. The build regenerates `indoor/rooms.json` and individual

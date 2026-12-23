@@ -116,8 +116,8 @@ test.describe('offline PWA support', () => {
     await page.getByRole('option', { name: /Thomson Marg/i }).click();
 
     await search.fill('LHC');
-    await page.getByRole('option', { name: /New Lecture Hall Complex/i }).click();
-    await expect(page.getByRole('heading', { name: 'New Lecture Hall Complex' })).toBeVisible();
+    await page.getByRole('option', { name: /Gargi Block/i }).click();
+    await expect(page.getByRole('heading', { name: 'Gargi Block' })).toBeVisible();
 
     // QR cards page also works offline.
     await page.goto('/cards.html');

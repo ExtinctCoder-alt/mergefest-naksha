@@ -347,6 +347,23 @@ for (const width of [1280, 360]) {
 
 test.describe('room directions on a phone', () => {
   test.use({ startOnMap: false, viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+
+  test('shows the full New LHC result and opens the APJ ground floor', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#place-search').fill('New LHC 005');
+    const result = page.getByRole('option', { name: /005.*A\.P\.J\. Abdul Kalam Block/ });
+    await expect(result).toBeVisible();
+    expect(await result.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await result.tap();
+    const panel = page.getByRole('dialog', { name: 'A.P.J. Abdul Kalam Block' });
+    await expect(panel.locator('h3')).toHaveText('005 · Ground floor (0)');
+    await expect(panel.locator('svg .selected')).toHaveText('005');
+    await expect(panel.locator('svg .courtyard')).toBeVisible();
+    await expect(panel.locator('svg .room-pointer')).toBeVisible();
+    await expect(panel).toContainText('Nearest entrance: APJ gate');
+    await expect(panel).toContainText('Room 005 is at the start');
+  });
+
   for (const textOnly of [false, true]) {
     test(`loads only the requested room data in ${textOnly ? 'text' : 'map'} view`, async ({ page }) => {
       if (textOnly) await page.addInitScript(() => {
@@ -367,7 +384,9 @@ test.describe('room directions on a phone', () => {
       await page.goto('/');
       const input = page.locator('#place-search');
       await input.fill('LHC');
-      await expect(page.locator('#place-search-results')).toContainText('New Lecture Hall Complex');
+      await expect(page.locator('#place-search-results')).toContainText('Gargi Block');
+      await input.fill('New LHC');
+      await expect(page.locator('#place-search-results')).toContainText('A.P.J. Abdul Kalam Block');
       expect(requests).toEqual([]);
       await input.fill(textOnly ? 'Sample Hall 101' : 'SH 101');
       const room = page.getByRole('option', { name: /Sample Hall/ });

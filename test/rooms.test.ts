@@ -1,10 +1,40 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { checkIndoor } from '../scripts/indoor.ts';
-import { findRooms, roomQuery, type Indoor } from '../src/rooms.ts';
+import { checkIndoor, indoorFiles } from '../scripts/indoor.ts';
+import { findRooms, roomQuery, type Indoor, type RoomMatch } from '../src/rooms.ts';
 
 const fixture: Indoor = JSON.parse(readFileSync('test/fixtures/sample-hall.json', 'utf8'));
+
+test('New LHC and APJ room searches keep leading zeros and stay separate from Gargi (LHC)', () => {
+  const files = indoorFiles(JSON.parse(readFileSync('data/places.geojson', 'utf8')));
+  const index: RoomMatch[] = JSON.parse(files['indoor/rooms.json']!);
+  const hall: Indoor = JSON.parse(files['indoor/apj-abdul-kalam-block.json']!);
+  for (const number of ['001', '003', '004', '005']) {
+    assert.ok(!findRooms(index, `LHC ${number}`).some(r => r.building === 'apj-abdul-kalam-block'));
+    for (const prefix of ['APJ', 'New LHC', 'New Lecture Hall Complex', 'A.P.J. Abdul Kalam Block room']) {
+      const [match] = findRooms(index, `${prefix} ${number}`);
+      assert.equal(match?.building, 'apj-abdul-kalam-block');
+      assert.equal(match.label, number);
+      const room = hall.rooms.find(r => r.id === match.id);
+      assert.equal(room?.label, number);
+      assert.equal(room.floor, '0');
+      assert.equal(match.floorLabel, hall.floors[room.floor]!.label);
+    }
+  }
+});
+
+test('an offset label stays in the diagram and the doorway must still be inside the building', () => {
+  const data = structuredClone(fixture);
+  const room = data.rooms[0]!;
+  room.labelAt = [1, 50];
+  assert.deepEqual(checkIndoor(data), []);
+  room.labelAt = [101, 50];
+  assert.ok(checkIndoor(data).includes('a: invalid label position'));
+  room.labelAt = room.at;
+  room.at = [1, 50];
+  assert.ok(checkIndoor(data).includes('a: outside building'));
+});
 
 test('check floor references, outline, unique IDs, signs and survey dates', () => {
   assert.deepEqual(checkIndoor(fixture), []);

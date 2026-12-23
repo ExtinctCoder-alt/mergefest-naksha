@@ -12,6 +12,8 @@ test('finds the campus nicknames, ignoring case, dots and spaces', () => {
   const examples = [
     [' m.B. ', 'main-building'],
     ['L H C', 'lecture-hall-complex'],
+    ['New LHC', 'apj-abdul-kalam-block'],
+    ['APJ Block', 'apj-abdul-kalam-block'],
     ['mgcl', 'central-library'],
     ['sac', 'student-activity-centre'],
     ['mac', 'multi-activity-centre'],
@@ -81,7 +83,7 @@ test('ignores the order of the words, words left out and filler words', () => {
   for (const [query, id] of [
     ['civil department', 'civil-engineering'],
     ['lecture complex', 'lecture-hall-complex'],
-    ['hall lecture new', 'lecture-hall-complex'],
+    ['hall lecture new', 'apj-abdul-kalam-block'],
     ['the library', 'central-library'],
     ['hostel rajendra', 'rajendra-bhawan'],
   ] as const) {

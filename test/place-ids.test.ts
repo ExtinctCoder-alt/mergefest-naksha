@@ -82,6 +82,7 @@ test('checks place id history against the PR base snapshot and works without git
   git('config', 'user.email', 'naksha-tests@example.invalid');
   git('config', 'commit.gpgsign', 'false');
   git('config', 'core.autocrlf', 'false');
+  rmSync(join(repo, 'data/indoor'), { recursive: true, force: true });
   writePlaces(library, oldGate);
   rmSync(retired);
   git('add', 'data/places.geojson');

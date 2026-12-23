@@ -34,6 +34,9 @@
 .room-panel svg { width: 100%; display: block; }
 .room-panel polyline { fill: none; stroke: var(--ink); stroke-width: .5; }
 .room-panel .corridor { stroke: var(--line); stroke-width: 4; }
+.room-panel .courtyard { fill: var(--hover); stroke: var(--muted); stroke-dasharray: 2 1; }
+.room-panel .room-pointer { stroke: var(--muted); }
+.room-panel .room-pointer + text { paint-order: stroke; stroke: var(--surface); stroke-width: 1.5; }
 .room-panel text { font-size: 4px; fill: var(--ink); text-anchor: middle; dominant-baseline: middle; }
 .room-panel circle { fill: var(--ink); }
 .room-panel .selected { fill: var(--surface); font-weight: bold; }

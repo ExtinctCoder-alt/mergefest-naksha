@@ -479,6 +479,12 @@ body {
   font-weight: 600;
 }
 
+.place-search [id^='room-result-'] {
+  display: grid;
+  grid-template-columns: fit-content(35%) 1fr;
+  padding-block: 6px;
+}
+
 .place-search [role='option']:hover,
 .place-search [aria-selected='true'] {
   background: var(--hover);

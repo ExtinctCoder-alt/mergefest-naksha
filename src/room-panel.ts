@@ -38,8 +38,18 @@ function diagram(data: Indoor, floorId: string, selected: string) {
   }
   line(data.outline, 'outline');
   for (const path of floor.corridors) line(path, 'corridor');
-  for (const facility of floor.facilities) mark(facility.at, facility.label);
-  for (const room of data.rooms) if (room.floor === floorId) mark(room.at, room.label, room.id === selected);
+  for (const { kind, label, at } of floor.facilities) {
+    if (kind === 'courtyard') {
+      const [x, y] = at;
+      line([[x - 12, y - 8], [x + 12, y - 8], [x + 12, y + 8], [x - 12, y + 8], [x - 12, y - 8]], kind);
+    }
+    mark(at, label);
+  }
+  for (const room of data.rooms) {
+    if (room.floor !== floorId) continue;
+    if (room.labelAt) line([room.labelAt, room.at], 'room-pointer');
+    mark(room.labelAt ?? room.at, room.label, room.id === selected);
+  }
   return svg;
 }
 
@@ -97,7 +107,7 @@ export async function showRoom(match: RoomMatch, root: URL, trigger: HTMLElement
       }
       body.append(choices);
       const caption = document.createElement('small');
-      caption.textContent = `Approximate layout · Checked ${floor.checked} · Outline © OpenStreetMap contributors`;
+      caption.textContent = `Approximate layout · Last confirmed ${floor.checked} · Outline © OpenStreetMap contributors`;
       try {
         body.append(diagram(data, id, selected ?? ''), caption);
       } catch {
