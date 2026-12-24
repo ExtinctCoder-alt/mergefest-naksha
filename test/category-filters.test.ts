@@ -133,3 +133,57 @@ test('clears all categories and remembers the state', () => {
   nextVisit.showAll();
   assert.deepEqual(nextVisit.enabled(), allCategories);
 });
+
+function createLink(value: string | null = null) {
+  const written: string[] = [];
+  return { written, read: () => value, write: (next: string) => void written.push(next) };
+}
+
+test('a plain link keeps using the saved choice and stays plain', () => {
+  const storage = createStorage('["sports"]');
+  const link = createLink();
+  const filters = openCategoryFilters(() => storage, link);
+
+  assert.equal(filters.isEnabled('sports'), false);
+  filters.syncLink();
+  assert.deepEqual(link.written, []);
+});
+
+test('a link wins over the saved choice without overwriting it', () => {
+  const storage = createStorage('["sports"]');
+  const filters = openCategoryFilters(() => storage, createLink('sports,food,nonsense'));
+
+  assert.deepEqual(filters.enabled(), ['sports', 'food']);
+  assert.equal(storage.getItem('naksha.category-filters.v2'), '["sports"]');
+});
+
+test('changing a checkbox saves the choice and writes it to the link', () => {
+  const storage = createStorage('["sports"]');
+  const link = createLink('sports,food');
+  const filters = openCategoryFilters(() => storage, link);
+
+  filters.setEnabled('food', false);
+
+  assert.deepEqual(link.written, ['sports']);
+  assert.equal(openCategoryFilters(() => storage).enabled().join(), 'sports');
+});
+
+test('"Show all" and "Clear" have their own values in the link', () => {
+  const link = createLink();
+  const filters = openCategoryFilters(createStorage, link);
+
+  filters.clearAll();
+  filters.showAll();
+
+  assert.deepEqual(link.written, ['none', 'all']);
+  assert.deepEqual(openCategoryFilters(createStorage, createLink('none')).enabled(), []);
+  const saved = () => createStorage('["sports"]');
+  assert.deepEqual(openCategoryFilters(saved, createLink('all')).enabled(), allCategories);
+});
+
+test('a link naming no known category is ignored', () => {
+  const storage = createStorage('["sports"]');
+  for (const value of ['', 'nonsense']) {
+    assert.equal(openCategoryFilters(() => storage, createLink(value)).isEnabled('sports'), false);
+  }
+});

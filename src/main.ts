@@ -143,7 +143,17 @@ function syncSatelliteUi(): void {
   satelliteToggle.setAttribute('aria-label', satelliteOn ? 'Switch to the map' : 'Switch to satellite photos');
 }
 syncSatelliteUi();
-const categoryFilters = openCategoryFilters();
+const categoryFilters = openCategoryFilters(undefined, {
+  read: () => new URLSearchParams(window.location.search).get('categories'),
+  write(value) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('categories', value);
+    url.search = url.search.replace(/%2C/gi, ',');
+    window.history.replaceState(window.history.state, '', url);
+  },
+});
+// Back and Forward can return to an address written before the last change.
+window.addEventListener('popstate', () => categoryFilters.syncLink());
 let onThemeChange: (() => void) | undefined;
 
 function hasSavedTheme(): boolean {

@@ -264,7 +264,8 @@ test.describe('opening hours without WebGL2', () => {
     await expect(firstDay).toHaveText(/Tue/);
 
     await page.getByRole('button', { name: 'Reset to now' }).click();
-    await expect(page).toHaveURL(/\/#sbi$/);
+    // Changing a category above put the choice in the link.
+    await expect(page).toHaveURL(/\/\?categories=all#sbi$/);
     await expect(page.locator('#open-at-banner')).toBeHidden();
     await expect(bankRow).toBeVisible();
     await expect(hours).toHaveAttribute('data-state', 'closed');
@@ -980,3 +981,40 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
     }
   });
 }
+
+test.describe('category choice in the link', () => {
+  const box = (page: import('@playwright/test').Page, name: string) =>
+    page.getByRole('checkbox', { name: new RegExp(`^${name}, `) });
+  const categories = (page: import('@playwright/test').Page) => new URL(page.url()).searchParams.get('categories');
+
+  test('follows the checkboxes and keeps the rest of the address', async ({ page }) => {
+    await page.goto('/?time=2026-12-24T10:00#central-library');
+    const entries = await page.evaluate(() => history.length);
+
+    await box(page, 'Sports').uncheck();
+
+    await expect.poll(() => categories(page)).toContain('academic');
+    expect(categories(page)).not.toContain('sports');
+    expect(new URL(page.url()).searchParams.get('time')).toBe('2026-12-24T10:00');
+    expect(new URL(page.url()).hash).toBe('#central-library');
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+  });
+
+  test('opens a shared choice without saving it over your own', async ({ page }) => {
+    await page.goto('/?categories=food');
+    await expect(box(page, 'Food')).toBeChecked();
+    await expect(box(page, 'Academic')).not.toBeChecked();
+
+    await page.goto('/');
+    await expect(box(page, 'Academic')).toBeChecked();
+    expect(categories(page)).toBeNull();
+  });
+
+  test('writes its own values for "Clear" and "Show all"', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect.poll(() => categories(page)).toBe('none');
+    await page.getByRole('button', { name: 'Show all' }).click();
+    await expect.poll(() => categories(page)).toBe('all');
+  });
+});
