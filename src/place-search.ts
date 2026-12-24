@@ -1,6 +1,7 @@
 import { findRooms, roomQuery, type RoomMatch } from './rooms.ts';
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
+import type { PlaceStatus } from './place-status.ts';
 import { parseMapSearch, unlistedResults, type MapResult } from './map-search.ts';
 import { formatEventTime, type CampusEvent } from './events.ts';
 import { findByMapName, findBuildings, findEvents, findPlaces, normalizePlaceQuery } from './search.ts';
@@ -17,7 +18,7 @@ export interface BuildingSearch {
 }
 
 /** One row in the results: a place, an event, a mapped feature, a spot typed as a DIGIPIN, or "Show all". */
-type Choice = { id: string; label: string; detail: string; choose: () => void; showAll?: boolean; group?: string; end?: number };
+type Choice = { id: string; label: string; detail: string; choose: () => void; showAll?: boolean; group?: string; end?: number; status?: () => PlaceStatus | undefined };
 
 /** For the map: show every match at once, and hear when that should stop. */
 export interface ShowAllOnMap {
@@ -43,6 +44,7 @@ export function setUpPlaceSearch(
   rooms?: { load: () => Promise<RoomMatch[]>; choose: (room: RoomMatch) => void },
   mapSearch?: { load: () => Promise<unknown>; choose: (row: MapResult) => void },
   events?: { all: readonly CampusEvent[]; choose: (event: CampusEvent) => void },
+  getStatus?: (place: Place) => PlaceStatus | undefined,
 ): { refresh: () => void } {
   let matches: Choice[] = [];
   let index: MappedBuilding[] | undefined;
@@ -55,6 +57,7 @@ export function setUpPlaceSearch(
   let options: HTMLElement[] = [];
   let activeIndex = -1;
   let eventTimer: ReturnType<typeof setTimeout> | undefined;
+  let statusTimer: ReturnType<typeof setInterval> | undefined;
 
   function syncClearButton(): void {
     clearButton.hidden = input.value.length === 0;
@@ -67,6 +70,7 @@ export function setUpPlaceSearch(
 
   function closeResults(): void {
     clearTimeout(eventTimer);
+    clearInterval(statusTimer);
     matches = [];
     options = [];
     activeIndex = -1;
@@ -124,6 +128,14 @@ export function setUpPlaceSearch(
     if (ends.length) eventTimer = setTimeout(refreshMatches, Math.min(...ends, DAY_MS));
   }
 
+  /** Redraws when a place in the results opens or closes. */
+  function watchStatuses(shown: (string | undefined)[]): void {
+    if (shown.every((text) => text === undefined)) return;
+    statusTimer = setInterval(() => {
+      if (matches.some((match, i) => match.status?.()?.text !== shown[i])) refreshMatches();
+    }, 15_000);
+  }
+
   function choices(keep?: string): Choice[] {
     const code = onChooseDigipin ? parseDigipin(input.value) : undefined;
     const digipin: Choice[] = code
@@ -144,6 +156,7 @@ export function setUpPlaceSearch(
         label: getPlaceName(place),
         detail: CATEGORIES[place.properties.category].label,
         choose: () => onChoose(place),
+        status: getStatus && (() => getStatus(place)),
       })),
       ...findRooms(roomIndex ?? [], input.value).map(room => ({
         id: `room-result-${room.building}-${room.id}`,
@@ -241,7 +254,10 @@ export function setUpPlaceSearch(
     status.textContent = count === 1 ? '1 match' : `${count} matches`;
     let group: HTMLElement | undefined;
     let currentGroup: string | undefined;
+    const shownStatuses: (string | undefined)[] = [];
     for (const match of matches) {
+      const current = match.status?.();
+      shownStatuses.push(current?.text);
       if (match.group && match.group !== currentGroup) {
         currentGroup = match.group;
         group = document.createElement('li');
@@ -263,12 +279,21 @@ export function setUpPlaceSearch(
       } else {
         const detail = document.createElement('span');
         detail.textContent = match.detail;
+        if (current) {
+          detail.textContent += ' · ';
+          const open = document.createElement('em');
+          open.className = 'place-result-status';
+          open.setAttribute('data-state', current.state);
+          open.textContent = current.text;
+          detail.append(open);
+        }
         option.append(detail);
       }
       option.addEventListener('click', () => choose(match));
       options.push(option);
       (group ?? list).append(option);
     }
+    watchStatuses(shownStatuses);
     list.hidden = false;
     list.scrollTop = 0;
     input.setAttribute('aria-expanded', 'true');
@@ -326,12 +351,5 @@ export function setUpPlaceSearch(
     }
   });
 
-  return {
-    refresh(): void {
-      if (!searchIsActive()) return;
-      const scroll = list.scrollTop;
-      showResults();
-      list.scrollTop = scroll;
-    },
-  };
+  return { refresh: refreshMatches };
 }

@@ -30,6 +30,7 @@ import { openCategoryFilters, type CategoryFilters } from './category-filters.ts
 import { fetchLandmarkModels, showLandmarkModels } from './landmark-layers.ts';
 import { closureNote } from './closure-note.ts';
 import { closedText, isClosedAt, type Closure } from './closures.ts';
+import { placeStatus } from './place-status.ts';
 import { syncTextDirectory, type DirectoryRow } from './text-directory.ts';
 import { locateErrorMessage, OFF_CAMPUS_MESSAGE } from './locate-messages.ts';
 import { eventList } from './event-list.ts';
@@ -50,7 +51,7 @@ import {
   parseIstInputValue,
 } from './open-now.ts';
 import { OpenedPlace } from './opened-place.ts';
-import { dateInIst, formatWeeklyHours, getOpeningStatus, parseOpeningHours } from './opening-hours.ts';
+import { dateInIst, formatWeeklyHours, parseOpeningHours } from './opening-hours.ts';
 import { osmUrl } from './osm.ts';
 import { fitPopupWidth, fullPopupShift, popupShift, POPUP_WIDTH } from './popup-placement.ts';
 import type { Photo } from './photos.ts';
@@ -2435,6 +2436,13 @@ function startMap({
       if (noWebgl.hidden) showLocation(searchInput);
       else syncFallbackFromLocation();
     } },
+    (place) => placeStatus(
+      place.properties.opening_hours,
+      closures.filter((closure) => closure.place === place.properties.id),
+      effectiveTime(),
+      holidays,
+      chosenTime !== undefined,
+    ),
   );
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips,
@@ -3184,19 +3192,10 @@ function appendHours(
   const updateStatus = () => {
     const isCustom = chosenTime !== undefined;
     const now = effectiveTime();
-    const status = getOpeningStatus(schedule, now, holidays, isCustom);
-    const closed = isClosedAt(placeClosures, now.getTime());
-    const text = closed ? (isCustom ? 'Closed at selected time' : 'Closed now') : status.text;
+    const status = placeStatus(raw, placeClosures, now, holidays, isCustom)!;
 
-    if (hours.textContent !== text) hours.textContent = text;
-
-    hours.dataset.state = closed
-      ? 'closed'
-      : status.isUnsure
-        ? 'unsure'
-        : status.isOpen
-          ? 'open'
-          : 'closed';
+    if (hours.textContent !== status.text) hours.textContent = status.text;
+    hours.dataset.state = status.state;
 
     const today = dateInIst(now);
     if (today === displayedDate) return;

@@ -975,3 +975,21 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
     }
   });
 }
+
+test('search results say whether a place is open and keep up with the time', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-21T23:59:00+05:30') });
+  await page.goto('/');
+  await page.getByRole('combobox', { name: /search/i }).fill('central library');
+  const status = page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).locator('.place-result-status');
+
+  await expect(status).toHaveAttribute('data-state', 'open');
+  // On a narrow phone the status goes below the name instead of squeezing it.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.getByRole('combobox', { name: /search/i }).fill('state bank');
+  const bank = page.getByRole('option', { name: /State Bank of India/ });
+  expect((await bank.boundingBox())!.height).toBeLessThan(80);
+  await page.getByRole('combobox', { name: /search/i }).fill('central library');
+  await page.clock.fastForward('02:00');
+
+  await expect(status).toHaveAttribute('data-state', 'closed');
+});

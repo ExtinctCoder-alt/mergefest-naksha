@@ -485,6 +485,7 @@ body {
   padding-block: 6px;
 }
 
+.place-search [role='option']:has(.place-result-status),
 .place-search [id^='event-result-'] {
   flex-direction: column;
   align-items: flex-start;
@@ -1487,27 +1488,37 @@ body {
   color: var(--muted);
 }
 
-.place-hours[data-state='open'] {
+.place-result-status {
+  font-style: normal;
+}
+
+.place-hours[data-state='open'],
+.place-result-status[data-state='open'] {
   color: #166534;
 }
 
-.place-hours[data-state='closed'] {
+.place-hours[data-state='closed'],
+.place-result-status[data-state='closed'] {
   color: #991b1b;
 }
 
-.place-hours[data-state='unsure'] {
+.place-hours[data-state='unsure'],
+.place-result-status[data-state='unsure'] {
   color: #92400e;
 }
 
-:root[data-theme='dark'] .place-hours[data-state='unsure'] {
+:root[data-theme='dark'] .place-hours[data-state='unsure'],
+:root[data-theme='dark'] .place-result-status[data-state='unsure'] {
   color: #fbbf24;
 }
 
-:root[data-theme='dark'] .place-hours[data-state='open'] {
+:root[data-theme='dark'] .place-hours[data-state='open'],
+:root[data-theme='dark'] .place-result-status[data-state='open'] {
   color: #4ade80;
 }
 
-:root[data-theme='dark'] .place-hours[data-state='closed'] {
+:root[data-theme='dark'] .place-hours[data-state='closed'],
+:root[data-theme='dark'] .place-result-status[data-state='closed'] {
   color: #f87171;
 }
 

@@ -69,7 +69,8 @@ const samplePlaces: Place[] = [
 ];
 
 function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samplePlaces, buildings?: BuildingSearch, rooms?: Parameters<typeof setUpPlaceSearch>[11],
-  mapSearch?: Parameters<typeof setUpPlaceSearch>[12], events?: Parameters<typeof setUpPlaceSearch>[13]) {
+  mapSearch?: Parameters<typeof setUpPlaceSearch>[12], events?: Parameters<typeof setUpPlaceSearch>[13],
+  getStatus?: Parameters<typeof setUpPlaceSearch>[14]) {
   const previousDocument = globalThis.document;
   globalThis.document = {
     createElement: () => new FakeElement(),
@@ -98,6 +99,7 @@ function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samp
     rooms,
     mapSearch,
     events,
+    getStatus,
   );
 
   return {
@@ -683,4 +685,28 @@ test('an event that ends leaves the results, unless its row is highlighted', (t)
   input.dispatch('keydown', { key: 'Escape' });
   t.mock.timers.tick(25 * 60 * 60_000);
   assert.equal(list.hidden, true);
+});
+
+test('a place says whether it is open, and updates while keeping the highlight', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let status = { state: 'open' as 'open' | 'closed', text: 'Open until 10 pm' };
+  const { input, list, cleanup } = createSearchFixture(undefined, samplePlaces, undefined,
+    undefined, undefined, undefined, () => status);
+  t.after(cleanup);
+  const option = () => list.children[0]!;
+  const detail = () => option().children[0]!;
+
+  input.value = 'lecture';
+  input.dispatch('input');
+  assert.equal(detail().children[0]!.textContent, 'Open until 10 pm');
+  assert.equal(detail().children[0]!.attributes.get('data-state'), 'open');
+  input.dispatch('keydown', { key: 'ArrowDown' });
+  const id = option().id;
+
+  status = { state: 'closed', text: 'Closed · Opens at 8 am' };
+  t.mock.timers.tick(15_000);
+
+  assert.equal(detail().children[0]!.textContent, 'Closed · Opens at 8 am');
+  assert.equal(input.attributes.get('aria-activedescendant'), id);
+  assert.equal(option().attributes.get('aria-selected'), 'true');
 });
