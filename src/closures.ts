@@ -66,8 +66,13 @@ export function closedHeading(previewDay: string | null): string {
 }
 
 /** One row for each closure, for the same list the events use. The reason is in the place's popup. */
-export function closureRows(closures: Closure[], places: Place[], now: number | null) {
-  const names = new Map(places.map((place) => [place.properties.id, place.properties.name]));
+export function closureRows(
+  closures: Closure[],
+  places: Place[],
+  now: number | null,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+) {
+  const names = new Map(places.map((place) => [place.properties.id, getPlaceName(place)]));
   return closures.map((closure) => ({
     title: closure.title,
     url: closure.url,

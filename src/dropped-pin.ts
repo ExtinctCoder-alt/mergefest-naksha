@@ -108,7 +108,11 @@ export function describeDistance(meters: number): string {
 }
 
 /** "40 m from Lecture Hall Complex", or "At Main Building" when it's right there. */
-export function describeNearestPlace(places: readonly Place[], point: LngLat): string | undefined {
+export function describeNearestPlace(
+  places: readonly Place[],
+  point: LngLat,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
+): string | undefined {
   let nearest: Place | undefined;
   let nearestMeters = Number.POSITIVE_INFINITY;
   for (const place of places) {
@@ -119,7 +123,7 @@ export function describeNearestPlace(places: readonly Place[], point: LngLat): s
     }
   }
   if (!nearest) return undefined;
-  const { name } = nearest.properties;
+  const name = getPlaceName(nearest);
   return nearestMeters < 10 ? `At ${name}` : `${describeDistance(nearestMeters)} from ${name}`;
 }
 

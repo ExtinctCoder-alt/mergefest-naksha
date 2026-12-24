@@ -24,6 +24,7 @@ export type OverviewSelection = Place | MappedBuilding | MapResult;
 export interface OverviewControls {
   select: (selection?: OverviewSelection) => void;
   filter: (filters: CategoryFilters) => void;
+  refreshLabels: () => void;
 }
 
 export async function mountOverview(
@@ -31,6 +32,7 @@ export async function mountOverview(
   places: Place[],
   choose: (place: Place) => void,
   initialFilters?: Pick<CategoryFilters, 'isEnabled'>,
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
 ): Promise<OverviewControls | undefined> {
   const svg = await loadCampusOverview(mapRoot);
   if (!svg) return;
@@ -42,6 +44,7 @@ export async function mountOverview(
   credit.textContent = '© OpenStreetMap contributors';
   panel.append(svg, credit);
 
+  const dotTitles: Array<{ place: Place; title: SVGTitleElement }> = [];
   const dots: OverviewMarker<SVGCircleElement, Place>[] = places.map(place => {
     const [x, y] = projectCampusPoint(...place.geometry.coordinates);
     const dot = document.createElementNS(ns, 'circle');
@@ -51,7 +54,8 @@ export async function mountOverview(
     dot.style.setProperty('--dot-light', category.color);
     dot.style.setProperty('--dot-dark', category.darkColor);
     const title = document.createElementNS(ns, 'title');
-    title.textContent = place.properties.name;
+    title.textContent = getPlaceName(place);
+    dotTitles.push({ place, title });
     dot.append(title);
     svg.append(dot);
     return { place, dot, x, y, visible: true };
@@ -220,6 +224,11 @@ export async function mountOverview(
     filter(filters: CategoryFilters) {
       syncOverviewMarkers(dots, filters);
       renderSelection();
+    },
+    refreshLabels() {
+      for (const { place, title } of dotTitles) {
+        title.textContent = getPlaceName(place);
+      }
     },
   };
 }

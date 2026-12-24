@@ -14,17 +14,18 @@ import {
   PIN_NAME_LENGTH,
 } from '../src/dropped-pin.ts';
 import { MAP_BOUNDS } from '../src/campus.ts';
+import { displayPlaceName } from '../src/i18n.ts';
 import { parsePlaceId } from '../src/place-link.ts';
 import type { Place } from '../src/places.ts';
 
-const place = (id: string, name: string, coordinates: [number, number]): Place => ({
+const place = (id: string, name: string, coordinates: [number, number], name_hi?: string): Place => ({
   type: 'Feature',
   geometry: { type: 'Point', coordinates },
-  properties: { id, name, category: 'academic' },
+  properties: { id, name, ...(name_hi ? { name_hi } : {}), category: 'academic' },
 });
 const places = [
   place('main-building', 'Main Building', [77.8965, 29.8649]),
-  place('lhc', 'Lecture Hall Complex', [77.8941, 29.8638]),
+  place('lhc', 'Lecture Hall Complex', [77.8941, 29.8638], 'व्याख्यान कक्ष संकुल'),
 ];
 
 test('a pin sits at the centre of its DIGIPIN cell', () => {
@@ -72,6 +73,13 @@ test('the card names the nearest place', () => {
   assert.equal(describeNearestPlace(places, [77.8965, 29.86492]), 'At Main Building');
   assert.equal(describeNearestPlace(places, [77.8941, 29.8642]), '45 m from Lecture Hall Complex');
   assert.equal(describeNearestPlace([], [77.8941, 29.8642]), undefined);
+});
+
+test('describeNearestPlace uses getPlaceName and falls back to English when name_hi is absent', () => {
+  const hi = (p: Place) => displayPlaceName(p, 'hi');
+  assert.equal(describeNearestPlace(places, [77.8965, 29.86492], hi), 'At Main Building');
+  assert.equal(describeNearestPlace(places, [77.8941, 29.86382], hi), 'At व्याख्यान कक्ष संकुल');
+  assert.equal(describeNearestPlace(places, [77.8941, 29.8642], hi), '45 m from व्याख्यान कक्ष संकुल');
 });
 
 test('distances round to what someone would say', () => {

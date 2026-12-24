@@ -21,8 +21,9 @@ export function eventRows(
   places: Place[],
   now: number | null,
   closures: readonly Closure[] = [],
+  getPlaceName: (place: Place) => string = (place) => place.properties.name,
 ): EventRow[] {
-  const names = new Map(places.map((place) => [place.properties.id, place.properties.name]));
+  const names = new Map(places.map((place) => [place.properties.id, getPlaceName(place)]));
   return events.map((event) => ({
     title: event.title,
     url: event.url,
@@ -44,6 +45,7 @@ export function eventListText(closures: readonly Closure[]) {
   return {
     label: 'Browse events',
     heading: eventsHeading,
-    rows: (events: CampusEvent[], places: Place[], now: number | null) => eventRows(events, places, now, closures),
+    rows: (events: CampusEvent[], places: Place[], now: number | null, getPlaceName?: (place: Place) => string) =>
+      eventRows(events, places, now, closures, getPlaceName),
   };
 }
