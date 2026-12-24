@@ -40,8 +40,16 @@ import { eventsToShow, formatDay, previewDayFrom, type CampusEvent } from './eve
 import { fallbackLabels } from './fallback-labels.ts';
 import { formatHolidayNotice, type Holiday } from './holidays.ts';
 import { moveMap } from './move-map.ts';
-import { describeNearby, directionBetween, nearbyPlaces } from './nearby.ts';
+import {
+  describeMapPlace,
+  describeNearby,
+  directionBetween,
+  nearestPlace,
+  nearbyPlaces,
+} from './nearby.ts';
+
 import { pathsInView, type PathDetails } from './path-details.ts';
+
 import {
   formatChosenTimeLabel,
   formatIstInputValue,
@@ -515,6 +523,51 @@ const searchInput = document.querySelector<HTMLInputElement>('#place-search')!;
 const searchClear = document.querySelector<HTMLButtonElement>('#place-search-clear')!;
 const searchResults = document.querySelector<HTMLUListElement>('#place-search-results')!;
 const searchStatus = document.querySelector<HTMLParagraphElement>('#place-search-status')!;
+const mapCrosshair = document.querySelector<HTMLElement>('#map-crosshair')!;
+const mapAnnouncement = document.querySelector<HTMLElement>('#map-announcement')!;
+const keyboardHelp = document.querySelector<HTMLDialogElement>(
+  '#keyboard-help',
+)!;
+
+
+document.addEventListener('keydown', (event) => {
+  const target = event.target;
+
+  const isTypingInField =
+    target instanceof Element &&
+    !!target.closest(
+      'input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"], [role="textbox"]',
+    );
+
+  const isDialogOpen = document.querySelector('dialog[open]') !== null;
+
+  if (isTypingInField || isDialogOpen) {
+    return;
+  }
+
+  // Handle ? before / because ? is Shift + / on most keyboards.
+  if (event.key === '?' || (event.shiftKey && event.code === 'Slash')) {
+    event.preventDefault();
+
+    if (!keyboardHelp.open) {
+      keyboardHelp.showModal();
+    }
+
+    return;
+  }
+
+  if (
+    (event.key === '/' && !event.shiftKey) ||
+    ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')
+  ) {
+    event.preventDefault();
+    document.querySelector<HTMLInputElement>('#place-search')?.focus();
+    return;
+  }
+});
+
+
+
 const savedContainer = document.querySelector<HTMLDivElement>('#saved-places')!;
 const fallbackPin = document.querySelector<HTMLDivElement>('#no-webgl-pin')!;
 let fallbackDroppedPin: DroppedPin | undefined;
@@ -1363,12 +1416,98 @@ function startMap({
   });
   mapStarted = true;
 
+  const mapCanvas = map.getCanvas();
+  let lastAnnouncement = '';
+  let lastAnnouncementTime = 0;
+  let announcementTimer: ReturnType<typeof setTimeout> | undefined;
+  let mapHasKeyboardFocus = false;
+  function getVisibleMapPlaces(): Place[] {
+    const openIds = openNowOnly
+      ? new Set(openPlaceIds(effectiveTime()))
+      : undefined;
+
+    return places.features.filter((place) =>
+      passesFilters(place, openIds),
+    );
+  }
+
+  function announceNearestPlace(): void {
+    if (!mapHasKeyboardFocus) return;
+    if (announcementTimer) {
+      clearTimeout(announcementTimer);
+    }
+
+    const elapsed = Date.now() - lastAnnouncementTime;
+    const delay = Math.max(350, 1200 - elapsed);
+
+    announcementTimer = setTimeout(() => {
+      const center = map.getCenter();
+      const nearest = nearestPlace(
+        [center.lng, center.lat],
+        getVisibleMapPlaces(),
+      );
+
+      const message = nearest
+        ? describeMapPlace(
+            nearest,
+            displayPlaceName(nearest.place, currentLang),
+          )
+        : 'No place nearby.';
+
+      if (message !== lastAnnouncement) {
+        mapAnnouncement.textContent = message;
+        lastAnnouncement = message;
+      }
+
+      lastAnnouncementTime = Date.now();
+    }, delay);
+  }
+
+  mapCanvas.addEventListener('focus', () => {
+    mapHasKeyboardFocus = mapCanvas.matches(':focus-visible');
+    mapCrosshair.hidden = !mapHasKeyboardFocus;
+
+    if (mapHasKeyboardFocus) {
+      announceNearestPlace();
+    }
+  });
+
+  mapCanvas.addEventListener('blur', () => {
+    mapHasKeyboardFocus = false;
+    mapCrosshair.hidden = true;
+
+    if (announcementTimer) {
+      clearTimeout(announcementTimer);
+      announcementTimer = undefined;
+    }
+  });
+
+  mapCanvas.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+
+    event.preventDefault();
+
+    const center = map.getCenter();
+    const nearest = nearestPlace(
+      [center.lng, center.lat],
+      getVisibleMapPlaces(),
+    );
+
+    if (nearest) {
+      selectPlace(nearest.place, mapCanvas);
+    } else {
+      mapAnnouncement.textContent = 'No visible place nearby to select.';
+    }
+  });
+  map.on('moveend', announceNearestPlace);
+
   offlineController = setUpOffline(mapRoot, places.features, (run) => {
     if (!map.isMoving() && map.areTilesLoaded()) run();
     else map.once('idle', run);
   }, renderOfflineStatus);
 
   let buildingPitch = initialPitch(savedView?.pitch);
+
   map.on('moveend', () => {
     const { lng, lat } = map.getCenter();
     if (map.getLayer('buildings-3d')) buildingPitch = map.getPitch();

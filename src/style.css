@@ -109,6 +109,56 @@ body {
   position: fixed;
   inset: 0;
 }
+/* Visible focus indicator for keyboard users. */
+#map .maplibregl-canvas:focus-visible {
+  outline: 3px solid #0878d1;
+  outline-offset: -5px;
+}
+
+:root[data-theme='dark'] #map .maplibregl-canvas:focus-visible {
+  outline-color: #ffd166;
+}
+
+/* Centre marker used during keyboard map navigation. */
+#map-crosshair:not([hidden]) {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  width: 32px;
+  height: 32px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+#map-crosshair::before,
+#map-crosshair::after {
+  content: '';
+  position: absolute;
+  background: #0878d1;
+  border: 1px solid white;
+  box-shadow: 0 0 2px rgb(0 0 0 / 0.8);
+}
+
+:root[data-theme='dark'] #map-crosshair::before,
+:root[data-theme='dark'] #map-crosshair::after {
+  background: #ffd166;
+  border-color: #1b222a;
+}
+
+#map-crosshair::before {
+  width: 2px;
+  height: 32px;
+  left: 15px;
+  top: 0;
+}
+
+#map-crosshair::after {
+  width: 32px;
+  height: 2px;
+  left: 0;
+  top: 15px;
+}
 
 /* The map's own ground colour, so nothing flashes when it appears. */
 #map {
@@ -2169,4 +2219,34 @@ body {
   color: var(--muted);
   border-color: transparent;
   font-size: 18px;
+}
+#keyboard-help {
+  box-sizing: border-box;
+  width: min(26rem, 94vw);
+  max-height: 88dvh;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+#keyboard-help::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+#keyboard-help h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+#keyboard-help ul {
+  padding-left: 24px;
+  line-height: 1.8;
+}
+
+#keyboard-help form {
+  display: flex;
+  justify-content: flex-end;
 }

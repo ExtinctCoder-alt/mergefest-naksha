@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { distanceMeters, type LngLat } from '../src/campus.ts';
 import {
+  describeMapPlace,
   describeNearby,
   directionBetween,
+  nearestPlace,
   nearbyPlaces,
   roundDistance,
 } from '../src/nearby.ts';
@@ -106,4 +108,49 @@ test('places at the same distance are always in the same order', () => {
 test('nothing in range gives an empty list', () => {
   assert.deepEqual(nearbyPlaces(here, [here]), []);
   assert.deepEqual(nearbyPlaces(here, [here, place('far', offset(400, 0))]), []);
+});
+test('finds the nearest place to the map centre', () => {
+  const places = [
+    place('far', offset(80, 0)),
+    place('nearest', offset(0, 20)),
+    place('middle', offset(0, -50)),
+  ];
+
+  const result = nearestPlace(CENTRE, places);
+
+  assert.equal(result?.place.properties.id, 'nearest');
+  assert.ok(Math.abs(result!.meters - 20) < 0.5);
+  assert.equal(result?.direction, 'east');
+});
+
+test('does not pick a place outside the allowed radius', () => {
+  const result = nearestPlace(CENTRE, [
+    place('far', offset(101, 0)),
+  ]);
+
+  assert.equal(result, undefined);
+});
+
+test('uses deterministic ordering for equally distant places', () => {
+  const places = [
+    place('z', offset(0, 50), 'Same name'),
+    place('a', offset(0, -50), 'Same name'),
+  ];
+
+  assert.equal(nearestPlace(CENTRE, places)?.place.properties.id, 'a');
+});
+
+test('describes the picked place with its name, distance and direction', () => {
+  const result = nearestPlace(CENTRE, [
+    place('library', offset(30, 0), 'Central Library'),
+  ]);
+
+  assert.equal(
+    describeMapPlace(result!),
+    'Central Library, 30 m north',
+  );
+});
+
+test('returns undefined when there are no places', () => {
+  assert.equal(nearestPlace(CENTRE, []), undefined);
 });
