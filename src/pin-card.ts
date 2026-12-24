@@ -1,5 +1,6 @@
 import { formatDigipin } from './digipin.ts';
-import { describeNearestPlace, formatCoordinates, type DroppedPin } from './dropped-pin.ts';
+import { describeNearestPlace, formatCoordinates, PIN_NAME_LENGTH, type DroppedPin } from './dropped-pin.ts';
+import { nameForm } from './named-lists.ts';
 import type { Place } from './places.ts';
 
 /** What a dropped pin's card says, in its popup on the map or above the list of places. */
@@ -7,13 +8,14 @@ export function pinCardContent(
   pin: DroppedPin,
   places: readonly Place[],
   linkControl: HTMLElement,
-  onRemove: () => void,
+  { onRename, onRemove, onResize }: { onRename: (name: string) => void; onRemove: () => void; onResize?: () => void },
 ): HTMLElement {
   const content = document.createElement('div');
   content.className = 'place dropped-pin-card';
   content.tabIndex = -1;
   const title = document.createElement('h2');
-  title.textContent = 'Dropped pin';
+  title.dir = 'auto';
+  title.textContent = pin.name ?? 'Dropped pin';
   content.append(title);
   const nearest = describeNearestPlace(places, pin.point);
   if (nearest) {
@@ -42,7 +44,39 @@ export function pinCardContent(
   remove.className = 'place-share-button';
   remove.textContent = 'Remove pin';
   remove.addEventListener('click', onRemove);
-  actions.append(linkControl, remove);
+  const rename = document.createElement('button');
+  rename.type = 'button';
+  rename.className = 'place-share-button';
+  rename.textContent = pin.name ? 'Change name' : 'Add a name';
+  rename.addEventListener('click', () => {
+    const close = () => {
+      form.remove();
+      actions.hidden = false;
+      onResize?.();
+      rename.focus();
+    };
+    const form = nameForm(pin.name ?? '', (name) => {
+      onRename(name);
+      return undefined;
+    }, close, { label: 'Pin name (optional)', save: 'Save name' });
+    form.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || event.isComposing) return;
+      // Escape anywhere else on the card removes the pin.
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    });
+    const input = form.querySelector('input')!;
+    input.maxLength = PIN_NAME_LENGTH;
+    input.dir = 'auto';
+    input.autocomplete = 'off';
+    actions.after(form);
+    actions.hidden = true;
+    onResize?.();
+    input.focus();
+    input.select();
+  });
+  actions.append(linkControl, rename, remove);
   content.append(actions);
   return content;
 }

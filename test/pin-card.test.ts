@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { CAMPUS_CENTER } from '../src/campus.ts';
 import { formatDigipin } from '../src/digipin.ts';
-import { pinAt } from '../src/dropped-pin.ts';
+import { pinAt, type DroppedPin } from '../src/dropped-pin.ts';
 import { pinCardContent } from '../src/pin-card.ts';
 import type { Place } from '../src/places.ts';
 
@@ -47,9 +47,9 @@ afterEach(() => {
 
 const pin = pinAt(CAMPUS_CENTER)!;
 
-function card(places: Place[], onRemove = () => {}) {
+function card(places: Place[], onRemove = () => {}, shown: DroppedPin = pin) {
   const link = new FakeElement('div');
-  const content = pinCardContent(pin, places, link as unknown as HTMLElement, onRemove);
+  const content = pinCardContent(shown, places, link as unknown as HTMLElement, { onRename() {}, onRemove });
   return { link, parts: (content as unknown as FakeElement).all() };
 }
 
@@ -73,4 +73,13 @@ test('"Remove pin" removes it', () => {
   const { parts } = card([], () => removed++);
   parts.find((part) => part.textContent === 'Remove pin')!.listeners.get('click')!();
   assert.equal(removed, 1);
+});
+
+test('a named pin has its name as the title, and still its DIGIPIN', () => {
+  const { parts } = card([], () => {}, { ...pin, name: '<b>Picnic spot</b>' });
+  const text = parts.map((part) => part.textContent);
+  assert.equal(parts.find((part) => part.tag === 'h2')!.textContent, '<b>Picnic spot</b>');
+  assert.ok(!text.includes('Dropped pin'));
+  assert.ok(text.includes(formatDigipin(pin.code)));
+  assert.ok(text.includes('Change name'));
 });

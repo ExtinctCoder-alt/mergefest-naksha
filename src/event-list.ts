@@ -1,6 +1,7 @@
 // The list of events in a place's popup.
 import { eventCalendar } from './calendar.ts';
 import { eventShareUrl } from './event-link.ts';
+import { venueClosedNote, type Closure } from './closures.ts';
 import { formatEventTime, isOnNow, type CampusEvent } from './events.ts';
 import { createLinkControl } from './share-place.ts';
 
@@ -12,6 +13,7 @@ export function eventList(
   venue: string,
   placeUrl: string,
   includeDate = false,
+  closures: readonly Closure[] = [],
 ): HTMLElement {
   const section = document.createElement('section');
   section.className = 'place-events';
@@ -44,6 +46,14 @@ export function eventList(
       badge.className = 'place-event-now';
       badge.textContent = 'On now';
       item.append(' ', badge);
+    }
+
+    const closedNote = venueClosedNote(event, closures);
+    if (closedNote) {
+      const note = document.createElement('p');
+      note.className = 'event-venue-closed';
+      note.textContent = closedNote;
+      item.append(note);
     }
 
     const calendar = document.createElement('button');

@@ -3,15 +3,17 @@ import { listShareUrl } from './list-link.ts';
 import type { NamedPlaceList, NamedPlaceLists } from './saved-places.ts';
 import { createLinkControl } from './share-place.ts';
 
-function nameForm(
+/** A field for a name. `saveName` returns a message when the name can't be used. */
+export function nameForm(
   name: string,
   saveName: (name: string) => string | undefined,
   close: () => void,
+  text = { label: 'List name', save: name ? 'Save name' : 'Create list' },
 ): HTMLFormElement {
   const form = document.createElement('form');
   form.className = 'list-name-form';
   const label = document.createElement('label');
-  label.textContent = 'List name';
+  label.textContent = text.label;
   const input = document.createElement('input');
   input.type = 'text';
   input.value = name;
@@ -20,7 +22,7 @@ function nameForm(
   error.setAttribute('role', 'alert');
   const save = document.createElement('button');
   save.type = 'submit';
-  save.textContent = name ? 'Save name' : 'Create list';
+  save.textContent = text.save;
   const cancel = document.createElement('button');
   cancel.type = 'button';
   cancel.textContent = 'Cancel';

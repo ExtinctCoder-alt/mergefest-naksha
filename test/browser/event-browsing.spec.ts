@@ -39,24 +39,28 @@ async function chooseDate(page: Page, day: string): Promise<void> {
   await page.getByRole('button', { name: 'Show events' }).press('Enter');
 }
 
+async function openWith(page: Page, view: 'map' | 'directory', events: unknown[], closures: unknown[]): Promise<void> {
+  await page.route('**/map/**', route => route.fulfill({ body: '' }));
+  for (const [file, data] of [['events', events], ['closures', closures]] as const) {
+    await page.route(url => url.pathname === `/data/${file}.json` && url.searchParams.has('raw'), route => route.fulfill({
+      contentType: 'text/javascript',
+      body: `export default ${JSON.stringify(JSON.stringify(data))};`,
+    }));
+  }
+  if (view === 'directory') {
+    await page.addInitScript(() => {
+      const canvas = HTMLCanvasElement.prototype;
+      canvas.getContext = new Proxy(canvas.getContext, {
+        apply: (getContext, element, args) =>
+          args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
+      });
+    });
+  }
+}
+
 for (const view of ['map', 'directory'] as const) {
   test(`browses and restores event dates in the ${view}`, async ({ page }) => {
-    await page.route('**/map/**', route => route.fulfill({ body: '' }));
-    for (const [file, data] of [['events', events], ['closures', closures]] as const) {
-      await page.route(url => url.pathname === `/data/${file}.json` && url.searchParams.has('raw'), route => route.fulfill({
-        contentType: 'text/javascript',
-        body: `export default ${JSON.stringify(JSON.stringify(data))};`,
-      }));
-    }
-    if (view === 'directory') {
-      await page.addInitScript(() => {
-        const canvas = HTMLCanvasElement.prototype;
-        canvas.getContext = new Proxy(canvas.getContext, {
-          apply: (getContext, element, args) =>
-            args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
-        });
-      });
-    }
+    await openWith(page, view, events, closures);
     await page.clock.setFixedTime(friday);
     await page.goto(`${url}?time=${timePreview}`);
     await expect(page.locator(view === 'map' ? '.maplibregl-canvas' : '#no-webgl')).toBeVisible();
@@ -280,3 +284,28 @@ test('keeps an unsubmitted date when the event list refreshes', async ({ page })
   await page.getByRole('button', { name: 'Browse events' }).click();
   await expect(dateInput).toHaveValue(monday);
 });
+
+for (const view of ['map', 'directory'] as const) {
+  test(`an event says that its venue is closed in the ${view}`, async ({ page }) => {
+    const repairs = { title: 'Repairs', reason: 'Test closure', place: library, start: `${friday.toISOString()}`, end: `${saturday}T14:30+05:30` };
+    await openWith(page, view, events, [repairs]);
+    await page.clock.setFixedTime(friday);
+    await page.goto(`${url}?date=${saturday}`);
+    await page.getByRole('button', { name: 'Browse events' }).click();
+    const list = page.locator('#today-list');
+    const whole = 'Venue closed until 2:30 pm. Check with the organisers.';
+    const part = 'Venue closed for part of this event: 2:00 pm – 2:30 pm. Check with the organisers.';
+    await expect(list.locator('.event-venue-closed')).toHaveText([whole, part]);
+    // The note is read with the event.
+    await expect(list.getByRole('button', { name: new RegExp(`Printmaking.*${venue} ${whole}`) })).toBeVisible();
+
+    const details = page.locator(view === 'map' ? '.maplibregl-popup' : '#no-webgl-place-details');
+    await list.getByRole('button', { name: /Printmaking/ }).click();
+    await expect(details.locator('.place-events li').filter({ hasText: 'Printmaking' })).toContainText(whole);
+    await expect(details.locator('.place-events li').filter({ hasText: 'Astronomy' })).not.toContainText('Venue closed');
+
+    await page.goto(`${url}#event=afternoon`);
+    await expect(details.getByRole('heading', { name: 'Shared event' })).toBeVisible();
+    await expect(details.locator('.place-events')).toContainText(part);
+  });
+}

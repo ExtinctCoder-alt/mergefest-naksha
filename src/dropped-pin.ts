@@ -6,9 +6,11 @@ import type { Place } from './places.ts';
  * A pin someone dropped. It sits at the centre of its DIGIPIN cell, so the
  * person who opens a shared link sees it exactly where the sharer did.
  */
-export type DroppedPin = { code: string; point: LngLat };
+export type DroppedPin = { code: string; point: LngLat; name?: string };
 
 const PIN_HASH_PREFIX = '#pin=';
+
+export const PIN_NAME_LENGTH = 60;
 
 /** Whether a spot is inside the area this map shows. */
 function isOnMap([lng, lat]: LngLat): boolean {
@@ -32,8 +34,24 @@ function pinFromCode(code: string): DroppedPin {
   return { code, point: [lng, lat] };
 }
 
+/**
+ * A pin's name on one line and within the limit, or undefined when nothing readable is left.
+ * Anyone can write a link, so this also drops the characters that reverse or hide text.
+ */
+export function cleanPinName(text: string): string | undefined {
+  const line = text.replace(/[\p{Cs}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
+  const name = [...line].slice(0, PIN_NAME_LENGTH).join('').trim();
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(name) ? name : undefined;
+}
+
+export function namePin({ code, point }: DroppedPin, text: string): DroppedPin {
+  const name = cleanPinName(text);
+  return name ? { code, point, name } : { code, point };
+}
+
+/** "#pin=CPM235JP5M", or "#pin=CPM235JP5M/Picnic%20spot" when the pin has a name. */
 export function formatPinHash(pin: DroppedPin): string {
-  return `${PIN_HASH_PREFIX}${pin.code}`;
+  return `${PIN_HASH_PREFIX}${pin.code}${pin.name ? `/${encodeURIComponent(pin.name)}` : ''}`;
 }
 
 export type PinLookup =
@@ -41,7 +59,7 @@ export type PinLookup =
   | { error: string };
 
 /**
- * Reads a pin from a typed DIGIPIN or a link's hash ("#pin=39J49LL8T4").
+ * Reads a pin from a DIGIPIN, typed or from a link.
  * A code that isn't valid, or a spot outside this map, gives a message to show
  * instead, so a broken link never puts a pin in the wrong place.
  */
@@ -56,14 +74,21 @@ export function lookUpPin(input: string): PinLookup {
   return { pin };
 }
 
-/** The text after "#pin=" in a hash, or undefined when the hash isn't a pin's. */
-export function pinHashCode(hash: string): string | undefined {
-  if (!hash.startsWith(PIN_HASH_PREFIX)) return undefined;
+function decode(text: string): string {
   try {
-    return decodeURIComponent(hash.slice(PIN_HASH_PREFIX.length));
+    return decodeURIComponent(text);
   } catch {
     return '';
   }
+}
+
+/** The pin in a link's hash, or undefined when the hash isn't a pin's. A damaged name is left out. */
+export function pinFromHash(hash: string): PinLookup | undefined {
+  if (!hash.startsWith(PIN_HASH_PREFIX)) return undefined;
+  // A DIGIPIN never contains "/", so the rest is the name, even if an app has unescaped it.
+  const [code = '', ...name] = hash.slice(PIN_HASH_PREFIX.length).split('/');
+  const found = lookUpPin(decode(code));
+  return 'pin' in found ? { pin: namePin(found.pin, decode(name.join('/'))) } : found;
 }
 
 /** The link to a pin, keeping the path (e.g. PR previews) and query. */
