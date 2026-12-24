@@ -1,5 +1,5 @@
 import { POI_RADIUS_METRES } from '../src/place-filter.ts';
-import { CAMPUS_BOUNDARY, distanceMeters, isInsideCampus, type LngLat } from '../src/campus.ts';
+import { campusSegmentParts, distanceMeters, isInsideCampus, type LngLat } from '../src/campus.ts';
 import { polygons, type MappedBuilding } from '../src/buildings.ts';
 import { isInRing } from '../src/building-highlight.ts';
 import { parseMapSearch, type MapResult } from '../src/map-search.ts';
@@ -10,28 +10,11 @@ import type { toTileFeatures } from './map-data.ts';
 export function clipLine(points: LngLat[]): LngLat[][] {
   const lines: LngLat[][] = [];
   for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!;
-    const b = points[i]!;
-    const dx = b[0] - a[0], dy = b[1] - a[1];
-    if (!dx && !dy) continue;
-    const cuts = new Set([0, 1]);
-    for (let j = 1; j < CAMPUS_BOUNDARY.length; j++) {
-      const c = CAMPUS_BOUNDARY[j - 1]!, d = CAMPUS_BOUNDARY[j]!;
-      const ex = d[0] - c[0], ey = d[1] - c[1];
-      const det = dx * ey - dy * ex;
-      if (!det) continue;
-      const t = ((c[0] - a[0]) * ey - (c[1] - a[1]) * ex) / det;
-      const u = ((c[0] - a[0]) * dy - (c[1] - a[1]) * dx) / det;
-      if (t > 0 && t < 1 && u >= 0 && u <= 1) cuts.add(t);
-    }
-    const at = (t: number): LngLat => t === 0 ? a : t === 1 ? b : [a[0] + t * dx, a[1] + t * dy];
-    const sorted = [...cuts].sort((x, y) => x - y);
-    for (let j = 1; j < sorted.length; j++) {
-      const start = sorted[j - 1]!, end = sorted[j]!;
-      if (!isInsideCampus(at((start + end) / 2))) continue;
+    for (const { start, end, midpoint } of campusSegmentParts(points[i - 1]!, points[i]!)) {
+      if (!isInsideCampus(midpoint)) continue;
       const last = lines.at(-1);
-      if (last && last.at(-1) === at(start)) last.push(at(end));
-      else lines.push([at(start), at(end)]);
+      if (last && last.at(-1) === start) last.push(end);
+      else lines.push([start, end]);
     }
   }
   return lines;

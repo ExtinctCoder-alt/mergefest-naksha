@@ -51,6 +51,28 @@ export function isInsideCampus([lng, lat]: LngLat): boolean {
   return inside;
 }
 
+/** Split at boundary crossings so each piece can be classified by its midpoint. */
+export function* campusSegmentParts(a: LngLat, b: LngLat) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  if (!dx && !dy) return;
+  const cuts = new Set([0, 1]);
+  for (let j = 1; j < CAMPUS_BOUNDARY.length; j++) {
+    const c = CAMPUS_BOUNDARY[j - 1]!, d = CAMPUS_BOUNDARY[j]!;
+    const ex = d[0] - c[0], ey = d[1] - c[1];
+    const det = dx * ey - dy * ex;
+    if (!det) continue;
+    const t = ((c[0] - a[0]) * ey - (c[1] - a[1]) * ex) / det;
+    const u = ((c[0] - a[0]) * dy - (c[1] - a[1]) * dx) / det;
+    if (t > 0 && t < 1 && u >= 0 && u <= 1) cuts.add(t);
+  }
+  const at = (t: number): LngLat => t === 0 ? a : t === 1 ? b : [a[0] + t * dx, a[1] + t * dy];
+  const sorted = [...cuts].sort((x, y) => x - y);
+  for (let j = 1; j < sorted.length; j++) {
+    const start = sorted[j - 1]!, end = sorted[j]!;
+    yield { start: at(start), end: at(end), midpoint: at((start + end) / 2) };
+  }
+}
+
 const CAMPUS_EDGE_TOLERANCE_METERS = 15;
 const METERS_PER_DEGREE = 111_320;
 

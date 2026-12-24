@@ -153,6 +153,32 @@
   stroke: var(--highlight);
 }
 
+.closed-roads {
+  --closure: #b51b31;
+  pointer-events: none;
+}
+
+[data-theme='dark'] .closed-roads { --closure: #ff9595; }
+
+.closed-roads path {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 7;
+  vector-effect: non-scaling-stroke;
+}
+
+.closed-roads .selected path { stroke-width: 10; }
+
+.closed-roads path + path {
+  stroke: var(--closure);
+  stroke-dasharray: 7 4;
+  stroke-width: 4;
+}
+
+.closed-roads .selected path + path { stroke-width: 6; }
+.campus-overview .closed-roads circle,
+[data-theme='dark'] .campus-overview .closed-roads circle { fill: var(--closure); }
+
 @media (max-width: 639px) {
   .has-overview {
     grid-template-columns: 100%;
