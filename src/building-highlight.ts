@@ -512,7 +512,7 @@ function distanceTo(point: LngLat, building: Building): number {
 }
 
 /** The distance from a point to the nearest spot on a segment, in degrees of latitude. */
-function distanceToSegment([lng, lat]: LngLat, [a, b]: Segment): number {
+export function distanceToSegment([lng, lat]: LngLat, [a, b]: Segment): number {
   // A degree of longitude is shorter than a degree of latitude.
   const shrink = Math.cos((lat * Math.PI) / 180);
   const [ax, ay] = [(a[0] - lng) * shrink, a[1] - lat];

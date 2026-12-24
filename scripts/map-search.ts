@@ -7,7 +7,7 @@ import type { toTileFeatures } from './map-data.ts';
 
 // Split at every crossing before testing the midpoint. A way can leave and
 // re-enter campus even when both endpoints are inside.
-function clipLine(points: LngLat[]): LngLat[][] {
+export function clipLine(points: LngLat[]): LngLat[][] {
   const lines: LngLat[][] = [];
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]!;
