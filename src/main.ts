@@ -73,6 +73,7 @@ import {
 import { pinCardContent } from './pin-card.ts';
 import { createLongPress, listenForLongPress, type ScreenPoint } from './long-press.ts';
 import { highlightResult, type MapResult } from './map-search.ts';
+import type { OverviewControls, OverviewSelection } from './campus-overview.ts';
 import { setUpPlaceSearch } from './place-search.ts';
 import { eventInside, isEditableEscapeTarget, resolveGlobalEscape } from './global-escape.ts';
 import {
@@ -601,7 +602,7 @@ const filteredSelection = document.querySelector<HTMLElement>('#text-filter-sele
 const filteredSelectionNote = document.createElement('p');
 filteredSelectionNote.hidden = true;
 let textLegend: ReturnType<typeof renderLegend> | undefined;
-let syncOverview: ((place?: Place) => void) | undefined;
+let syncOverview: OverviewControls['select'] | undefined;
 let lastHandledHash = window.location.hash;
 
 function rememberPlace(place: Place): void {
@@ -693,20 +694,25 @@ function mappedContent(feature: MappedBuilding | MapResult | PathDetails): HTMLE
 
 function openFallbackFeature(feature: MappedBuilding | MapResult): void {
   hidePlaceNotFound();
-  clearFallbackPlace();
+  clearFallbackPlace(feature);
   clearFallbackPin();
   if (!('kind' in feature)) rememberHash(buildingHash(feature.osm));
   else if (location.hash) rememberHash(clearedPlaceUrl(location));
   const content = mappedContent(feature);
+  if ('kind' in feature) {
+    const close = fallbackCloseButton();
+    close.className = 'place-share-button';
+    content.append(close);
+  }
   fallbackPin.append(content);
   fallbackPin.hidden = false;
   noWebgl.scrollTop = 0;
   content.focus({ preventScroll: true });
 }
 
-function clearFallbackPlace(): void {
+function clearFallbackPlace(next?: MappedBuilding | MapResult): void {
   fallbackDetailsToken++;
-  syncOverview?.();
+  syncOverview?.(next);
   window.clearInterval(fallbackHours?.timer);
   fallbackHours = undefined;
   placeDetails.hidden = true;
@@ -740,6 +746,7 @@ function fallbackCloseButton(): HTMLButtonElement {
   close.textContent = 'Close';
   close.addEventListener('click', () => {
     clearFallbackPin();
+    syncOverview?.();
     rememberHash(clearedPlaceUrl(window.location));
     focusWhenNoChips().focus();
   });
@@ -1014,7 +1021,7 @@ function chooseEventDay(day: string | null): void {
   if (day) url.searchParams.set('date', day);
   else url.searchParams.delete('date');
   if (url.href === window.location.href) return;
-  history.pushState(null, '', url);
+  history.pushState(history.state, '', url);
   syncEventDayFromLocation();
 }
 
@@ -1035,11 +1042,14 @@ const openListPrint = setUpPrint(printButton, places.features, async (numbered, 
 
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
-  let highlight: ((place?: Place) => void) | undefined;
-  syncOverview = place => {
-    searchInput.value = place?.properties.name ?? '';
-    searchClear.hidden = !place;
-    highlight?.(place);
+  let highlight: OverviewControls['select'] | undefined;
+  let selection: OverviewSelection | undefined;
+  const visited = new Map<string, MapResult>();
+  syncOverview = next => {
+    selection = next;
+    searchInput.value = next && 'properties' in next ? next.properties.name : next?.name ?? '';
+    searchClear.hidden = !next;
+    highlight?.(next);
   };
   showTextView();
   setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace,
@@ -1051,8 +1061,24 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     (place) => openFallbackPlace(place), openFallbackPin, (p) => displayPlaceName(p, currentLang),
     undefined, undefined, { load: loadBuildings, choose: openFallbackFeature },
     { load: loadRooms, choose: openRoom },
-    { load: () => loadMapIndex('map-search.json'), choose: openFallbackFeature },
+    {
+      load: () => loadMapIndex('map-search.json'),
+      choose(feature) {
+        visited.set(feature.osm, feature);
+        if (history.state?.overviewOsm !== feature.osm) {
+          history.pushState({ overviewOsm: feature.osm }, '', clearedPlaceUrl(location));
+          lastHandledHash = location.hash;
+        }
+        openFallbackFeature(feature);
+      },
+    },
   );
+  searchClear.addEventListener('click', () => {
+    if (!selection) return;
+    clearFallbackPlace();
+    clearFallbackPin();
+    rememberHash(clearedPlaceUrl(location));
+  });
   setUpEventLists((place) => openFallbackPlace(place));
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces,
@@ -1073,8 +1099,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       updateOverviewFilters = overview.filter;
       // Re-apply current filters in case categories changed while campus.svg was loading.
       overview.filter(categoryFilters);
-      // The user may have navigated while the asset was loading.
-      overview.select(findPlace(selectedPlaceId(location.pathname, location.hash)));
+      overview.select(selection);
       // Keep a visible card in view across rotation without losing the user's
       // place if they have already scrolled away to browse other rows.
       new ResizeObserver(() => {
@@ -1090,8 +1115,11 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
 
   const onLocationChange = (): void => {
     restoreTimeFromLocation();
-    if (window.location.hash === lastHandledHash) return;
+    const feature = location.hash ? undefined : visited.get(history.state?.overviewOsm);
+    const current = selection && 'kind' in selection ? selection : undefined;
+    if (location.hash === lastHandledHash && feature === current) return;
     lastHandledHash = window.location.hash;
+    if (feature) return openFallbackFeature(feature);
     syncFallbackFromLocation();
   };
   window.addEventListener('popstate', onLocationChange);

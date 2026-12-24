@@ -11,14 +11,18 @@ import {
 } from './campus-projection.ts';
 import type { CategoryFilters } from './category-filters.ts';
 import { CATEGORIES } from './categories.ts';
+import type { MappedBuilding } from './buildings.ts';
+import type { MapResult } from './map-search.ts';
+import { featureZoom, projectFeature } from './overview-feature.ts';
 import type { Place } from './places.ts';
 import './campus-overview.css';
 
 const ns = 'http://www.w3.org/2000/svg';
 
+export type OverviewSelection = Place | MappedBuilding | MapResult;
 
 export interface OverviewControls {
-  select: (place?: Place) => void;
+  select: (selection?: OverviewSelection) => void;
   filter: (filters: CategoryFilters) => void;
 }
 
@@ -57,6 +61,13 @@ export async function mountOverview(
 
   const ring = document.createElementNS(ns, 'circle');
   ring.setAttribute('class', 'selection-ring');
+  const overlay = document.createElementNS(ns, 'g');
+  overlay.setAttribute('class', 'overview-feature');
+  const point = document.createElementNS(ns, 'circle');
+  const halo = document.createElementNS(ns, 'circle');
+  halo.setAttribute('class', 'halo');
+  let feature: ReturnType<typeof projectFeature> | undefined;
+  let autoFit = false;
   let selected: typeof dots[number] | undefined;
   let zoom = 1;
   let centerX = campusWidth / 2;
@@ -66,11 +77,18 @@ export async function mountOverview(
   const draw = () => {
     const { width, height } = svg.getBoundingClientRect();
     if (!width || !height) return;
+    if (autoFit && feature) {
+      zoom = featureZoom(feature, width, height);
+      centerX = feature.x;
+      centerY = feature.y;
+    }
     const view = overviewView(width, height, zoom, centerX, centerY);
     if (view.scale !== scale) {
       scale = view.scale;
       for (const { dot } of dots) dot.setAttribute('r', String(6 / scale));
       ring.setAttribute('r', String(12 / scale));
+      point.setAttribute('r', String(8 / scale));
+      halo.setAttribute('r', String(13 / scale));
     }
     centerX = view.x;
     centerY = view.y;
@@ -92,7 +110,7 @@ export async function mountOverview(
   };
 
   function focusSelection() {
-    const active = activeOverviewSelection(selected);
+    const active = feature ?? activeOverviewSelection(selected);
     if (active) {
       centerX = active.x;
       centerY = active.y;
@@ -111,11 +129,12 @@ export async function mountOverview(
     return button;
   }
   const plus = control('Zoom in', '+', () => {
+    autoFit = false;
     zoom *= 2;
     if (zoom === 2) focusSelection();
     else draw();
   });
-  const minus = control('Zoom out', '−', () => { zoom /= 2; draw(); });
+  const minus = control('Zoom out', '−', () => { autoFit = false; zoom /= 2; draw(); });
   const fitIcon = document.createElementNS(ns, 'svg');
   fitIcon.setAttribute('viewBox', '0 0 24 24');
   fitIcon.setAttribute('width', '20');
@@ -128,6 +147,7 @@ export async function mountOverview(
   corners.setAttribute('stroke-width', '2');
   fitIcon.append(corners);
   control('Show whole campus', fitIcon, () => {
+    autoFit = false;
     zoom = 1;
     draw();
   });
@@ -148,6 +168,7 @@ export async function mountOverview(
     if (!drag.moved && Math.hypot(dx, dy) < 5) return;
     drag.moved = true;
     if (zoom === 1) return;
+    autoFit = false;
     drag.x = event.clientX;
     drag.y = event.clientY;
     centerX -= dx / scale;
@@ -167,9 +188,32 @@ export async function mountOverview(
   document.body.classList.add('has-overview');
   new ResizeObserver(draw).observe(svg);
   return {
-    select(place?: Place) {
-      selected = dots.find(marker => marker.place === place);
+    select(selection) {
+      overlay.remove();
+      overlay.replaceChildren();
+      selected = dots.find(marker => marker.place === selection);
       renderSelection();
+      feature = undefined;
+      autoFit = false;
+      if (selection && 'osm' in selection) {
+        feature = projectFeature(selection.geometry);
+        autoFit = true;
+        if (selection.geometry.type === 'Point') {
+          for (const circle of [point, halo]) {
+            circle.setAttribute('cx', String(feature.x));
+            circle.setAttribute('cy', String(feature.y));
+            overlay.append(circle);
+          }
+        } else {
+          for (const d of feature.paths) {
+            const path = document.createElementNS(ns, 'path');
+            path.setAttribute('d', d);
+            path.setAttribute('class', selection.geometry.type === 'MultiLineString' ? 'route' : 'outline');
+            overlay.append(path);
+          }
+        }
+        svg.append(overlay);
+      }
       if (zoom === 1) draw();
       else focusSelection();
     },
