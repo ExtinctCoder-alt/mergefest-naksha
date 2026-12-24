@@ -122,3 +122,23 @@ for (const [width, height] of [[360, 740], [740, 360], [1280, 800]] as const) {
     for (const popup of positions) assertClear(move(popup, popupShift(popup, popup, covers, viewport)), covers, viewport);
   });
 }
+
+test('keeps the whole popup on a small phone, over the small controls if it has to', () => {
+  const viewport = { width: 320, height: 568 };
+  const title = { left: 12, right: 308, top: 12, bottom: 118 };
+  const zoom = { left: 275, right: 308, top: 470, bottom: 540 };
+  const popup = { left: 30, right: 290, top: 306, bottom: 728 };
+  const essential = { left: 40, right: 285, top: 306, bottom: 340 };
+  const shift = popupShift(popup, essential, [title, zoom], viewport, 8, [[title]]);
+  assertClear(move(popup, shift), [title], viewport);
+});
+
+test('prefers staying clear of the categories card when the popup still fits', () => {
+  const viewport = { width: 320, height: 568 };
+  const title = { left: 12, right: 308, top: 12, bottom: 118 };
+  const categories = { left: 200, right: 308, top: 126, bottom: 158 };
+  const zoom = { left: 275, right: 308, top: 470, bottom: 540 };
+  const popup = { left: 30, right: 290, top: 306, bottom: 656 };
+  const shift = popupShift(popup, popup, [title, categories, zoom], viewport, 8, [[title, categories], [title]]);
+  assertClear(move(popup, shift), [title, categories], viewport);
+});
