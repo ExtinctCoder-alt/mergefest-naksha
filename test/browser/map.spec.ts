@@ -837,14 +837,14 @@ test.describe('browse rooms and floors from popup and details card', () => {
 
       await page.goto('/#sbi');
       const popup = page.locator('.maplibregl-popup');
-      const place = popup.locator('.place');
+      const content = popup.locator('.maplibregl-popup-content');
       const roomsButton = popup.getByRole('button', { name: 'Rooms & floors' });
       await expect(roomsButton).toBeVisible();
       await popup.getByText('Weekly hours', { exact: true }).click();
       await expect(popup.locator('.weekly-hours')).toHaveAttribute('open', '');
 
       // Opening Weekly hours triggers keepPopupClear in requestAnimationFrame; poll until it settles.
-      await expect.poll(() => place.evaluate((el) => {
+      await expect.poll(() => content.evaluate((el) => {
         const rect = el.getBoundingClientRect();
         const btn = el.querySelector('.place-rooms-button')!.getBoundingClientRect();
         return {
@@ -862,4 +862,92 @@ test.describe('browse rooms and floors from popup and details card', () => {
       await expect(roomsButton).toBeFocused();
     });
   }
+});
+
+test('wheel scrolling inside a tall popup scrolls to the bottom without zooming the map', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/#central-library');
+
+  const popup = page.locator('.maplibregl-popup');
+  const content = popup.locator('.maplibregl-popup-content');
+  const closeButton = popup.locator('.maplibregl-popup-close-button');
+  const scaleBar = page.locator('.maplibregl-ctrl-scale');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  await popup.getByText('Nearby', { exact: true }).click();
+
+  // Only one scroll container (.maplibregl-popup-content) should scroll, not a nested .place box
+  const placeOverflow = await popup.locator('.place').evaluate((el) => getComputedStyle(el).overflowY);
+  expect(placeOverflow).toBe('visible');
+
+  const initialScale = (await scaleBar.textContent()) ?? '';
+  expect(initialScale.length).toBeGreaterThan(0);
+
+  const box = (await content.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, 240);
+  }
+
+  const scrolled = await content.evaluate((el) => el.scrollTop);
+  expect(scrolled).toBeGreaterThan(0);
+
+  const reportLink = popup.locator('.place-report');
+  const reportBox = (await reportLink.boundingBox())!;
+  const contentBox = (await content.boundingBox())!;
+  expect(reportBox.y + reportBox.height).toBeLessThanOrEqual(contentBox.y + contentBox.height + 2);
+
+  // Close button remains sticky at the top of the scrolled popup
+  await expect(closeButton).toBeVisible();
+  const closeBox = (await closeButton.boundingBox())!;
+  expect(closeBox.y).toBeGreaterThanOrEqual(contentBox.y - 1);
+  expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(contentBox.y + contentBox.height);
+
+  // Scale bar text did not change while wheel-scrolling inside the popup
+  expect((await scaleBar.textContent()) ?? '').toBe(initialScale);
+
+  // Portrait phones (360x740 and 320x568): no horizontal overflow with Nearby open, and close button stays sticky when scrolled
+  await page.evaluate(() => localStorage.clear());
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/#central-library');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  await popup.getByText('Nearby', { exact: true }).click();
+  await expect.poll(() => content.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/#central-library');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  await popup.getByText('Nearby', { exact: true }).click();
+  await expect.poll(() => content.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expect.poll(() => content.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  })).toBeGreaterThan(0);
+  await expect(closeButton).toBeVisible();
+  const portraitContentBox = (await content.boundingBox())!;
+  const portraitCloseBox = (await closeButton.boundingBox())!;
+  expect(portraitCloseBox.y).toBeGreaterThanOrEqual(portraitContentBox.y - 1);
+  expect(portraitCloseBox.y + portraitCloseBox.height).toBeLessThanOrEqual(
+    portraitContentBox.y + portraitContentBox.height,
+  );
+
+  // Landscape phone (740x360): bottom of popup stays inside the 360px screen and scrolling reaches the bottom link
+  await page.setViewportSize({ width: 740, height: 360 });
+  await page.goto('/#central-library');
+  await expect(popup).toContainText('Mahatma Gandhi Central Library');
+  await popup.getByText('Weekly hours', { exact: true }).click();
+  await expect.poll(() => content.evaluate((el) => el.getBoundingClientRect().bottom <= 360)).toBe(true);
+  const landscapeBox = (await content.boundingBox())!;
+  await expect.poll(() => content.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  })).toBeGreaterThan(0);
+  const landscapeReportBox = (await reportLink.boundingBox())!;
+  expect(landscapeReportBox.y + landscapeReportBox.height).toBeLessThanOrEqual(360);
+  await expect(closeButton).toBeVisible();
+  const landscapeCloseBox = (await closeButton.boundingBox())!;
+  expect(landscapeCloseBox.y).toBeGreaterThanOrEqual(landscapeBox.y - 1);
 });

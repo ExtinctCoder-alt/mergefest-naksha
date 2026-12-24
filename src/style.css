@@ -1520,7 +1520,7 @@ body {
 
 .place-nearby-distance {
   color: var(--muted);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .weekly-hours {
@@ -1578,15 +1578,9 @@ body {
   font-size: 11px;
 }
 
-.place:has(.weekly-hours[open], .place-nearby[open]) {
-  max-height: calc(100dvh - 96px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 @media (max-width: 640px) and (orientation: portrait) {
-  .place:has(.weekly-hours[open], .place-nearby[open]) {
-    max-height: max(120px, calc(100dvh - var(--below-tools) - 126px));
+  .maplibregl-popup-content:has(.weekly-hours[open], .place-nearby[open]) {
+    max-height: max(140px, calc(100dvh - var(--below-tools) - 106px));
   }
 }
 
@@ -1743,9 +1737,29 @@ body {
 
 /* If a popup is taller than the screen, it scrolls instead of being cut off. */
 .maplibregl-popup-content {
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   max-height: calc(100dvh - 26px);
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.maplibregl-popup-content > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.maplibregl-popup-content .maplibregl-popup-close-button {
+  order: -1;
+  align-self: flex-end;
+  position: sticky;
+  top: -10px;
+  z-index: 2;
+  margin: -10px 0 -18px auto;
+  border-radius: 0 3px 0 4px;
+  background: var(--surface);
 }
 
 /* A short screen has little height, so the photo is a strip. */

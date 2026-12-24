@@ -2395,8 +2395,11 @@ function startMap({
     let shift = fit();
     if (content && !measurePopupShift(popup, true)) {
       // If the whole popup can't clear everything, it scrolls inside so that it fits below the title card.
+      // On landscape phones, compact tools sit to the left of the popup rather than above it.
       // The 12 px is the popup's tip.
-      const room = map.getContainer().clientHeight - top - GAP - 12;
+      const landscapePhone = window.matchMedia('(max-width: 800px) and (max-height: 500px) and (orientation: landscape)').matches;
+      const clearance = landscapePhone ? 56 : top;
+      const room = map.getContainer().clientHeight - clearance - GAP - 12;
       content.style.maxHeight = `${Math.max(room, 100)}px`;
       shift = fit();
     }
