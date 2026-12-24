@@ -72,3 +72,21 @@ export function syncOverviewMarkers<
   }
   return visible;
 }
+
+/** Highlights markers belonging to `listIds`, dims the rest, and returns visible members. */
+export function syncOverviewList<
+  M extends OverviewMarker<{ classList?: { toggle: (token: string, force?: boolean) => unknown } }>,
+>(
+  markers: readonly M[],
+  listIds: ReadonlySet<string> | undefined,
+): M[] {
+  const highlighted: M[] = [];
+  const active = Boolean(listIds && listIds.size > 0);
+  for (const marker of markers) {
+    const inList = active && listIds!.has(marker.place.properties.id);
+    marker.dot.classList?.toggle('list-member', inList);
+    marker.dot.classList?.toggle('dimmed', active && !inList);
+    if (inList && marker.visible) highlighted.push(marker);
+  }
+  return highlighted;
+}

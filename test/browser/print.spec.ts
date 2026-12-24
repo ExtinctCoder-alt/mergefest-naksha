@@ -303,3 +303,158 @@ test('prints a shared list without WebGL2 and omits print for links with no avai
   await expect(card).toBeHidden();
   await expect(page.getByRole('button', { name: /Print this list/ })).toHaveCount(0);
 });
+
+test('prints "Show all" search results in WebGL, tracks filters, hides at 0 matches, and restores focus', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.fallback-label').first()).toBeVisible();
+
+  // Search for "institute" (matches Central Building Research Institute [Academic] and Institute Hospital [Health]).
+  await page.locator('#place-search').fill('institute');
+  await page.getByRole('option', { name: 'Show all 2 on the map' }).click();
+
+  const note = page.locator('#search-note');
+  const printResults = note.getByRole('button', { name: 'Print results' });
+  await expect(note).toContainText('Showing 2 places for "institute"');
+  await expect(printResults).toBeVisible();
+
+  // Opens picker preselected with both visible matches; Cancel restores focus and preserves search highlight.
+  await printResults.click();
+  await expectCheckedPlaces(page, ['Central Building Research Institute', 'Institute Hospital']);
+  const picker = page.getByRole('dialog', { name: 'Print campus map' });
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(picker).toBeHidden();
+  await expect(printResults).toBeFocused();
+  await expect(note).toBeVisible();
+
+  // Hide Health so only Academic match remains visible.
+  const healthCheckbox = page.locator('.legend-card').getByRole('checkbox', { name: 'Health' });
+  await healthCheckbox.uncheck();
+  await expect(note).toContainText('Showing 1 of 2, 1 is hidden by your filters');
+  await expect(printResults).toBeVisible();
+
+  await printResults.click();
+  await expectCheckedPlaces(page, ['Central Building Research Institute']);
+
+  // Escape restores focus and leaves highlight + filter unchanged.
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  await expect(printResults).toBeFocused();
+  await expect(healthCheckbox).not.toBeChecked();
+  await expect(note).toContainText('Showing 1 of 2, 1 is hidden by your filters');
+
+  // Printing prints only the visible match and keeps highlight + filter unchanged.
+  await printResults.click();
+  await picker.getByRole('button', { name: 'Print' }).click();
+  await expectSheet(page, 1, ['Central Building Research Institute']);
+  await expect(note).toContainText('Showing 1 of 2, 1 is hidden by your filters');
+  await expect(healthCheckbox).not.toBeChecked();
+
+  // Hide Academic too so 0 highlighted places remain visible; Print results is hidden.
+  const academicCheckbox = page.locator('.legend-card').getByRole('checkbox', { name: 'Academic' });
+  await academicCheckbox.uncheck();
+  await expect(note).toContainText('Showing 0 of 2, 2 are hidden by your filters');
+  await expect(printResults).toBeHidden();
+
+  // Re-enabling Health brings Print results back with just Institute Hospital.
+  await healthCheckbox.check();
+  await expect(note).toContainText('Showing 1 of 2, 1 is hidden by your filters');
+  await expect(printResults).toBeVisible();
+  await printResults.click();
+  await expectCheckedPlaces(page, ['Institute Hospital']);
+});
+
+test('matches current category and Open now / Open at filters in WebGL print picker', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-21T11:00:00+05:30'));
+  await page.goto('/');
+  await expect(page.locator('.fallback-label').first()).toBeVisible();
+
+  const button = printButton(page);
+  const picker = page.getByRole('dialog', { name: 'Print campus map' });
+  const matchFilters = picker.locator('.print-match-filters');
+
+  // Hidden when no filter narrows the places.
+  await button.click();
+  await expect(picker).toBeVisible();
+  await expect(matchFilters).toBeHidden();
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(button).toBeFocused();
+
+  // Turn on Open now at Mon 11:00 IST (4 places with opening hours are open).
+  await page.locator('#open-now-toggle').click();
+  await button.click();
+  await expect(matchFilters).toBeVisible();
+  await expect(matchFilters).toBeEnabled();
+  await expect(matchFilters).toHaveText('Match current filters (4)');
+
+  // Ordinary open still starts with everything selected until Match current filters is clicked.
+  const total = await picker.locator('.print-options input[value]').count();
+  expect(await picker.locator('.print-options input[value]:checked').count()).toBe(total);
+
+  await matchFilters.click();
+  await expectCheckedPlaces(page, [library, 'Institute Hospital', 'Post Office', 'State Bank of India']);
+
+  // Manual tweak after matching still works and prints the tweaked set.
+  await picker.getByRole('checkbox', { name: 'Post Office', exact: true }).uncheck();
+  await expect(picker.locator('output')).toHaveText('3 places selected');
+  await picker.getByRole('button', { name: 'Print' }).click();
+  await expectSheet(page, 1, [library, 'Institute Hospital', 'State Bank of India']);
+  await expect(page.locator('#open-now-toggle')).toHaveAttribute('aria-pressed', 'true');
+
+  // Preview Mon 23:00 IST via Open at…: evaluated lazily when the picker reopens (2 places open).
+  await page.locator('#open-at-button').click();
+  await page.locator('#open-at-input').fill('2026-12-21T23:00');
+  await page.locator('#open-at-apply').click();
+  await expect(page.locator('#open-at-banner')).toContainText('23:00');
+
+  await button.click();
+  await expect(matchFilters).toHaveText('Match current filters (2)');
+  await matchFilters.click();
+  await expectCheckedPlaces(page, [library, 'Institute Hospital']);
+  await page.keyboard.press('Escape');
+  await expect(button).toBeFocused();
+  await expect(page.locator('#open-at-banner')).toContainText('23:00');
+
+  // Hide Academic and Health while Open at 23:00 is active -> 0 visible places, disabled button.
+  await page.locator('.legend-card').getByRole('checkbox', { name: 'Academic' }).uncheck();
+  await page.locator('.legend-card').getByRole('checkbox', { name: 'Health' }).uncheck();
+  await button.click();
+  await expect(matchFilters).toBeVisible();
+  await expect(matchFilters).toBeDisabled();
+  await expect(matchFilters).toHaveText('Match current filters (0)');
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(button).toBeFocused();
+});
+
+test('matches current category filters in no-WebGL text view print picker', async ({ page }) => {
+  await startWithoutWebgl(page);
+  const button = printButton(page);
+  const picker = page.getByRole('dialog', { name: 'Print campus map' });
+  const matchFilters = picker.locator('.print-match-filters');
+
+  // Hidden when unfiltered.
+  await button.click();
+  await expect(matchFilters).toBeHidden();
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(button).toBeFocused();
+
+  // Clear all categories -> 0 visible places, disabled button.
+  await page.locator('#text-category-filters').getByRole('button', { name: 'Clear' }).click();
+  await button.click();
+  await expect(matchFilters).toBeVisible();
+  await expect(matchFilters).toBeDisabled();
+  await expect(matchFilters).toHaveText('Match current filters (0)');
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  await expect(button).toBeFocused();
+
+  // Enable Health only (2 places), match filters, and print the 2D overview.
+  await page.locator('#text-category-filters').getByRole('checkbox', { name: 'Health' }).check();
+  await button.click();
+  await expect(matchFilters).toBeVisible();
+  await expect(matchFilters).toBeEnabled();
+  await expect(matchFilters).toHaveText('Match current filters (2)');
+  await matchFilters.click();
+  await expectCheckedPlaces(page, ['Institute Hospital', 'Wellness Centre']);
+  await picker.getByRole('button', { name: 'Print' }).click();
+  await expectSheet(page, 1, ['Institute Hospital', 'Wellness Centre']);
+  await expect(page.locator('.print-map .campus-buildings path')).toHaveCount(1);
+});

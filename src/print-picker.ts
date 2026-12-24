@@ -28,14 +28,18 @@ export function createPrintPicker(
   places: Place[],
   onPrint: (ids: Set<string>) => void,
   placeLabel: (place: Place) => string = (place) => place.properties.name,
+  getFilteredIds?: () => ReadonlySet<string> | undefined,
 ): (selectedIds?: ReadonlySet<string>) => void {
   const dialog = document.querySelector<HTMLDialogElement>('#print-picker')!;
   const all = dialog.querySelector('input')!;
+  const matchFilters = dialog.querySelector<HTMLButtonElement>('.print-match-filters');
+  const cancel = dialog.querySelector<HTMLButtonElement>('.print-cancel') ?? dialog.querySelector<HTMLButtonElement>('button')!;
   const list = dialog.querySelector<HTMLElement>('.print-options')!;
   const count = dialog.querySelector('output')!;
   const print = dialog.querySelector<HTMLButtonElement>('.print-confirm')!;
   const inputs: HTMLInputElement[] = [];
   const optionRows: { place: Place; labelText: Text }[] = [];
+  let filteredIds: ReadonlySet<string> | undefined;
   const updates = groupPlaces(places).map(({ category, places }) => {
     const { label, color, darkColor } = CATEGORIES[category];
     const group = document.createElement('div');
@@ -64,7 +68,12 @@ export function createPrintPicker(
   }
 
   dialog.addEventListener('change', sync);
-  dialog.querySelector('button')!.addEventListener('click', () => dialog.close());
+  cancel.addEventListener('click', () => dialog.close());
+  matchFilters?.addEventListener('click', () => {
+    if (!filteredIds) return;
+    for (const input of inputs) input.checked = filteredIds.has(input.value);
+    sync();
+  });
   print.addEventListener('click', () => {
     const ids = new Set(inputs.filter((input) => input.checked).map((input) => input.value));
     dialog.close();
@@ -74,6 +83,18 @@ export function createPrintPicker(
   return (selectedIds?: ReadonlySet<string>) => {
     if (dialog.open) return;
     for (const { place, labelText } of optionRows) labelText.data = placeLabel(place);
+    filteredIds = getFilteredIds?.();
+    if (matchFilters) {
+      if (filteredIds) {
+        const visibleCount = inputs.filter((input) => filteredIds!.has(input.value)).length;
+        matchFilters.hidden = false;
+        matchFilters.disabled = visibleCount === 0;
+        matchFilters.textContent = `Match current filters (${visibleCount})`;
+      } else {
+        matchFilters.hidden = true;
+        matchFilters.disabled = false;
+      }
+    }
     for (const input of inputs) input.checked = selectedIds ? selectedIds.has(input.value) : true;
     sync();
     dialog.showModal();

@@ -9,6 +9,9 @@ export interface CampusEvent {
   url?: string;
 }
 
+/** Closures share event timing but may refer to a stretch instead of a place. */
+export type Schedule = Pick<CampusEvent, 'start' | 'end'>;
+
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // An event that ends before 5 am belongs to the evening it started.
@@ -37,18 +40,18 @@ function endForDay(start: number, end: number): number {
 }
 
 /** Whether an event is on during a day in Roorkee. Events can last several days. */
-export function belongsToDay(event: CampusEvent, day: string): boolean {
+export function belongsToDay(event: Schedule, day: string): boolean {
   const start = Date.parse(event.start);
   const end = endForDay(start, Date.parse(event.end));
   return start < istMidnight(nextDay(day)) && end > istMidnight(day);
 }
 
-export function byTime(a: CampusEvent, b: CampusEvent): number {
+export function byTime(a: Schedule, b: Schedule): number {
   return Date.parse(a.start) - Date.parse(b.start) || Date.parse(a.end) - Date.parse(b.end);
 }
 
 /** What's on now and later today, sorted by time. */
-export function eventsToShow<T extends CampusEvent>(events: T[], now: number): T[] {
+export function eventsToShow<T extends Schedule>(events: T[], now: number): T[] {
   const today = istDay(now);
   return events
     .filter((event) => {
@@ -59,12 +62,12 @@ export function eventsToShow<T extends CampusEvent>(events: T[], now: number): T
 }
 
 /** Everything on during a day, for previewing it. */
-export function eventsOnDay<T extends CampusEvent>(events: T[], day: string): T[] {
+export function eventsOnDay<T extends Schedule>(events: T[], day: string): T[] {
   return events.filter((event) => belongsToDay(event, day)).sort(byTime);
 }
 
 /** The earliest day in Roorkee strictly after `afterDay` that has an event, or null if none. */
-export function nextEventDay(events: readonly CampusEvent[], afterDay: string): string | null {
+export function nextEventDay(events: readonly Schedule[], afterDay: string): string | null {
   const earliest = nextDay(afterDay);
   let best: string | null = null;
   for (const event of events) {
@@ -77,9 +80,10 @@ export function nextEventDay(events: readonly CampusEvent[], afterDay: string): 
 }
 
 /** Events by place id, keeping their order. */
-export function groupByPlace<T extends CampusEvent>(events: T[]): Map<string, T[]> {
+export function groupByPlace<T extends { place?: string }>(events: T[]): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const event of events) {
+    if (!event.place) continue;
     const list = groups.get(event.place);
     if (list) list.push(event);
     else groups.set(event.place, [event]);
@@ -88,7 +92,7 @@ export function groupByPlace<T extends CampusEvent>(events: T[]): Map<string, T[
 }
 
 /** The next start, end or midnight after `now`: the next time what's shown can change. */
-export function nextChange(events: CampusEvent[], now: number): number {
+export function nextChange(events: Schedule[], now: number): number {
   let next = istMidnight(nextDay(istDay(now)));
   for (const event of events) {
     for (const time of [Date.parse(event.start), Date.parse(event.end)]) {
@@ -98,7 +102,7 @@ export function nextChange(events: CampusEvent[], now: number): number {
   return next;
 }
 
-export function isOnNow(event: CampusEvent, now: number): boolean {
+export function isOnNow(event: Schedule, now: number): boolean {
   return Date.parse(event.start) <= now && now < Date.parse(event.end);
 }
 
@@ -122,7 +126,7 @@ export function formatDay(day: string): string {
 }
 
 /** Roorkee times, with dates for multi-day events or when showing a shared event. */
-export function formatEventTime(event: CampusEvent, includeDate = false): string {
+export function formatEventTime(event: Schedule, includeDate = false): string {
   const start = Date.parse(event.start);
   const end = Date.parse(event.end);
   const startDay = istDay(start);

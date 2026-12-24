@@ -76,23 +76,30 @@ then title. Use `[]` when there are no events. Run `npm run check-data` to check
 
 ## Closures
 
-Use `data/closures.json` for a place that is closed for a limited time, such as a gate shut for an
-event or a building closed for repairs. Check the dates with the security office or the notice.
-Closed roads and paths are not covered yet.
+Use `data/closures.json` for a temporary closure. Check the location and dates with the security
+office or the notice. Give each entry exactly one of `place` (a place ID from `places.geojson`)
+or `line` (the closed stretch of a road or path). A line leaves nearby places open as usual.
 
-Each closure needs a `place` (the `properties.id` from `places.geojson`), a `title`, a `reason`,
-and `start` and `end` in Roorkee time with the `+05:30` offset. A link to the notice is optional
-and must start with `https://`:
+Use a readable `title` identifying the place or stretch, a `reason`, and `start` and `end` in
+Roorkee time with the `+05:30` offset. An optional notice `url` must start with `https://`.
+Both entries below are examples.
 
 ```json
 [
-  {"title":"Main Gate closed","place":"main-gate","start":"2026-12-20T08:00+05:30","end":"2026-12-20T20:00+05:30","reason":"Event traffic","url":"https://example.com/notice"}
+  {"title":"Main Gate closed","place":"main-gate","start":"2026-12-20T08:00+05:30","end":"2026-12-20T20:00+05:30","reason":"Event traffic","url":"https://example.com/notice"},
+  {"title":"Thomson Marg, west stretch","line":[[77.89348,29.86600],[77.89439,29.86594]],"start":"2027-01-04T11:30+05:30","end":"2027-01-04T13:30+05:30","reason":"Event barriers"}
 ]
 ```
 
-A closed place gets a red ring on the map and a "Closed until ..." note in its popup, and the
-closure is listed under the "Closed" button until it ends. It works with `?date=` previews like
-events do. `npm run check-data` tells you if anything is wrong.
+To trace a stretch, zoom in on Naksha and right-click the start (long-press on a phone).
+The pin shows latitude first. Write `29.86600° N, 77.89348° E` as `[77.89348, 29.86600]`
+in the file. Repeat at each bend and at the end, in order. Use at least two different points.
+Run `npm run check-data` to catch mistakes, including segments that cut across the campus boundary.
+
+Open **Closed** to select a notice. A place gets a red ring. A road gets a dashed line with
+two end markers. Upcoming stretches appear when selected. Active stretches stay visible
+until they end. Use `?date=2027-01-04` to review a whole day or `?time=2027-01-04T12:00`
+to preview a moment. The time takes precedence for notices if both are present.
 
 An event at a closed place gets a note like "Venue closed until 8:00 pm. Check with the organisers."
 `npm run check-data` also prints a warning with the event and the closure. It still passes, as the

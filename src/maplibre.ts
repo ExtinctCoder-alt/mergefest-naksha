@@ -4,3 +4,5 @@ export {
   FullscreenControl, GeolocateControl, LngLat, LngLatBounds, Map, Marker, NavigationControl, Popup, ScaleControl, setWorkerUrl,
 } from 'maplibre-gl';
 export { default as workerUrl } from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+export { drawClosedRoads, roadGeometry } from './closed-roads.ts';
+export { highlightBuilding, highlightOutline, updateBuildingHighlightTheme } from './building-highlight.ts';

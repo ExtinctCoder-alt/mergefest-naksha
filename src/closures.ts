@@ -1,13 +1,35 @@
-// Places that are closed for a limited time: see data/closures.json.
-import { byTime, formatDay, formatEventTime, formatTime, isHttpsLink, isRealDateTime, istDay, type CampusEvent } from './events.ts';
+import { campusSegmentParts, distanceToCampusBoundary, type LngLat } from './campus.ts';
+import { byTime, formatDay, formatEventTime, formatTime, isHttpsLink, isRealDateTime, istDay, istMidnight, type CampusEvent } from './events.ts';
 import type { Place } from './places.ts';
 
-/** A closure has the same dates as an event, plus the reason it is closed. */
-export interface Closure extends CampusEvent {
-  reason: string;
-}
+type Notice = Omit<CampusEvent, 'id' | 'place'> & { reason: string };
+export type RoadClosure = Notice & { line: LngLat[]; place?: never };
+export type Closure = RoadClosure | (Notice & { place: string; line?: never });
 
-const KNOWN_PROPERTIES = new Set(['title', 'place', 'start', 'end', 'reason', 'url']);
+const KNOWN_PROPERTIES = new Set(['title', 'place', 'line', 'start', 'end', 'reason', 'url']);
+
+// Allow one millimetre of rounding error for points exactly on the boundary.
+const boundaryTolerance = 0.001;
+
+function checkLine(line: unknown): string | undefined {
+  if (!Array.isArray(line) || line.length < 2) return 'expected at least two points';
+  let previous: LngLat | undefined;
+  for (const [i, point] of line.entries()) {
+    if (!Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite)
+      || Math.abs(point[0]) > 180 || Math.abs(point[1]) > 90) {
+      return `point ${i + 1} must be a [longitude, latitude] pair`;
+    }
+    const current: LngLat = [point[0], point[1]];
+    if (distanceToCampusBoundary(current) > boundaryTolerance) return `point ${i + 1} is outside campus`;
+    if (previous) {
+      if (previous[0] === current[0] && previous[1] === current[1]) return `point ${i + 1} repeats the previous point`;
+      for (const { midpoint } of campusSegmentParts(previous, current)) {
+        if (distanceToCampusBoundary(midpoint) > boundaryTolerance) return `segment ${i} leaves campus`;
+      }
+    }
+    previous = current;
+  }
+}
 
 /**
  * Checks parsed closures.json and returns one message per problem.
@@ -19,7 +41,7 @@ export function checkClosures(data: unknown, placeIds: ReadonlySet<string>): str
   data.forEach((item: unknown, index: number) => {
     const where = `Closure ${index + 1}`;
     if (typeof item !== 'object' || item === null || Array.isArray(item)) {
-      errors.push(`${where}: must be an object with a title, place, start, end and reason.`);
+      errors.push(`${where}: must be an object with a title, place or line, start, end and reason.`);
       return;
     }
     const closure = item as Record<string, unknown>;
@@ -30,7 +52,12 @@ export function checkClosures(data: unknown, placeIds: ReadonlySet<string>): str
       const value = closure[key];
       if (typeof value !== 'string' || value.trim() === '') errors.push(`${where}: "${key}" is missing.`);
     }
-    if (typeof closure.place !== 'string' || !placeIds.has(closure.place)) {
+    if (Object.hasOwn(closure, 'place') === Object.hasOwn(closure, 'line')) {
+      errors.push(`${where}: specify exactly one of "place" or "line".`);
+    } else if ('line' in closure) {
+      const error = checkLine(closure.line);
+      if (error) errors.push(`${where}: "line" ${error}.`);
+    } else if (typeof closure.place !== 'string' || !placeIds.has(closure.place)) {
       errors.push(`${where}: "place" must be the id of a place in data/places.geojson.`);
     }
     for (const key of ['start', 'end']) {
@@ -65,12 +92,18 @@ export function closedHeading(previewDay: string | null): string {
   return previewDay ? `Closed ${formatDay(previewDay)}` : 'Closed today';
 }
 
-/** One row for each closure, for the same list the events use. The reason is in the place's popup. */
+/** Unlike an evening event, a closure after midnight affects both days. */
+export function closuresOnDay(closures: Closure[], day: string): Closure[] {
+  const start = istMidnight(day);
+  return closures.filter(c => Date.parse(c.start) < start + 86_400_000 && Date.parse(c.end) > start).sort(byTime);
+}
+
 export function closureRows(
   closures: Closure[],
   places: Place[],
   now: number | null,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  openRoad?: (road: RoadClosure) => void,
 ) {
   const names = new Map(places.map((place) => [place.properties.id, getPlaceName(place)]));
   return closures.map((closure) => ({
@@ -78,7 +111,8 @@ export function closureRows(
     url: closure.url,
     time: closedNote(closure, now),
     placeId: closure.place,
-    placeName: names.get(closure.place),
+    placeName: closure.line ? closure.reason : names.get(closure.place),
+    choose: closure.line && openRoad ? () => openRoad(closure) : undefined,
     onNow: false,
   }));
 }
@@ -144,4 +178,4 @@ export function venueClosedWarnings(events: readonly CampusEvent[], closures: re
 }
 
 /** What the list of closures says: see `ListText` in today-list.ts. */
-export const closedText = { label: 'Closed', heading: closedHeading, rows: closureRows };
+export const closedText = { label: 'Closed', heading: closedHeading, rows: closureRows, onDay: closuresOnDay };

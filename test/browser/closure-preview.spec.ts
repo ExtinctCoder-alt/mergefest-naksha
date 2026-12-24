@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
+import { campusHeight, campusWidth } from '../../src/campus-projection.ts';
 
 const liveTime = new Date('2026-12-23T12:00:00+05:30');
 const closureDay = '2027-01-04';
@@ -57,14 +58,14 @@ async function expectEventsHeading(page: Page, heading: string): Promise<void> {
   await expect(dialog).toBeHidden();
 }
 
-async function setUpClosurePage(page: Page, view: 'map' | 'directory'): Promise<void> {
+async function setup(page: Page, view: 'map' | 'directory', notices: unknown[]) {
   await page.route('**/map/**', (route) => route.fulfill({ body: '' }));
   await page.route(
     (target) => target.pathname === '/data/closures.json' && target.searchParams.has('raw'),
     (route) =>
       route.fulfill({
         contentType: 'text/javascript',
-        body: `export default ${JSON.stringify(JSON.stringify(closures))};`,
+        body: `export default ${JSON.stringify(JSON.stringify(notices))};`,
       }),
   );
 
@@ -77,7 +78,10 @@ async function setUpClosurePage(page: Page, view: 'map' | 'directory'): Promise<
       });
     });
   }
+}
 
+async function setUpClosurePage(page: Page, view: 'map' | 'directory'): Promise<void> {
+  await setup(page, view, closures);
   await page.clock.setFixedTime(liveTime);
 }
 
@@ -195,3 +199,63 @@ for (const view of ['map', 'directory'] as const) {
     await expectClosedDialog(page, 'Closed Mon, 4 Jan', 'Closed from 12:00 pm');
   });
 }
+
+const road = {
+  title: 'Thomson Marg west',
+  line: [[77.8934776, 29.8659968], [77.8943896, 29.8659352]],
+  reason: 'Temporary barrier',
+  start: `${closureDay}T23:00+05:30`,
+  end: `${nextDay}T01:00+05:30`,
+  url: 'https://example.com/notice',
+};
+
+for (const view of ['map', 'directory'] as const) {
+  test(`select a road separately from a place in the ${view}, including without an SVG`, async ({ page }) => {
+    await setup(page, view, [...closures, road]);
+    await page.route('**/campus.svg', route => route.fulfill({ status: 404 }));
+    await page.clock.setFixedTime(liveTime);
+    await page.goto(`${url}?date=${closureDay}`);
+    const closed = page.locator('#closed-button');
+    await closed.click();
+    const list = page.locator('#closed-list');
+    await expect(list.getByRole('button', { name: /SBI maintenance/ })).toBeEnabled();
+    await list.getByRole('button', { name: /Thomson Marg/ }).press('Enter');
+    const card = page.locator(view === 'map' ? '.maplibregl-popup' : '#no-webgl-pin');
+    await expect(card).toContainText(road.reason);
+    await expect(card).toContainText(/11:00 pm.*1:00 am IST/);
+    await expect(card.getByRole('link', { name: 'Notice' })).toHaveAttribute('href', road.url);
+    await card.getByRole('button', { name: /close/i }).first().click();
+    await closed.click();
+    await list.getByRole('button', { name: /SBI maintenance/ }).click();
+    await expect(page.locator('.place-closed')).toContainText('Maintenance');
+    await expect(page.locator('.place-closed')).not.toContainText(road.reason);
+  });
+}
+
+test('a touch selection in the 2D overview survives midnight and expires with the line', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    await setup(page, 'directory', [road]);
+    await page.route('**/campus.svg', route => route.fulfill({ body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${campusWidth} ${campusHeight}">
+      <path class="campus-boundary" d="M0 0 1 1Z"/>
+      <path class="campus-roads" d="M0 0 1 1"/>
+      <path class="campus-paths" d="M0 0 1 1"/>
+      <g class="campus-buildings"><path d="M0 0 1 1Z"/></g>
+    </svg>` }));
+    await page.clock.install({ time: new Date(`${closureDay}T23:59:00+05:30`) });
+    await page.goto(url);
+    await expect(page.locator('.closed-roads circle')).toHaveCount(2);
+    await page.locator('#more-button').tap();
+    await page.locator('#closed-button').tap();
+    await page.locator('#closed-list').getByRole('button', { name: /Thomson Marg/ }).tap();
+    await expect(page.locator('.closed-roads g.selected')).toHaveCount(1);
+    await page.clock.fastForward('02:00');
+    await expect(page.locator('#no-webgl-pin')).toContainText(road.reason);
+    await page.clock.fastForward('01:00:00');
+    await expect(page.locator('.closed-roads path')).toHaveCount(0);
+    await expect(page.locator('#no-webgl-pin')).toBeHidden();
+    await expect(page.locator('#closed-button')).toHaveJSProperty('hidden', true);
+  } finally {
+    await page.close();
+  }
+});
