@@ -14,6 +14,7 @@ import {
 } from '../src/closures.ts';
 import { eventsOnDay, eventsToShow, groupByPlace, nextChange, type CampusEvent } from '../src/events.ts';
 import type { Place } from '../src/places.ts';
+import { resolveTodayList } from '../src/today-list.ts';
 
 const at = (iso: string) => Date.parse(iso);
 const IDS = new Set(['main-gate', 'century-gate']);
@@ -125,6 +126,61 @@ test('a place is closed only while a closure is on, so not before it starts or a
   assert.equal(isClosedAt([gate, fest], at('2026-12-20T20:00+05:30')), true);
   assert.equal(isClosedAt([gate], at('2026-12-20T20:00+05:30')), false);
   assert.equal(isClosedAt([], at('2026-12-20T12:00+05:30')), false);
+});
+
+test('resolving the closed list prefers previewTime over previewDay and live time', () => {
+  const liveNow = at('2026-12-18T12:00+05:30');
+  const activeAt = at('2026-12-20T12:00+05:30');
+  const upcomingAt = at('2026-12-20T06:00+05:30');
+  const endedAt = at('2026-12-20T21:00+05:30');
+
+  const active = resolveTodayList([gate], null, activeAt, liveNow);
+  assert.deepEqual(active.shown, [gate]);
+  assert.equal(active.headingDay, '2026-12-20');
+  assert.equal(active.noteNow, activeAt);
+  assert.equal(active.isLive, false);
+  assert.equal(closedHeading(active.headingDay), 'Closed Sun, 20 Dec');
+  assert.equal(closureRows(active.shown, PLACES, active.noteNow)[0]!.time, 'Closed until 8:00 pm');
+
+  const upcoming = resolveTodayList([gate], null, upcomingAt, liveNow);
+  assert.deepEqual(upcoming.shown, [gate]);
+  assert.equal(upcoming.headingDay, '2026-12-20');
+  assert.equal(upcoming.noteNow, upcomingAt);
+  assert.equal(upcoming.isLive, false);
+  assert.equal(closureRows(upcoming.shown, PLACES, upcoming.noteNow)[0]!.time, 'Closed from 8:00 am');
+  assert.equal(isClosedAt([gate], upcomingAt), false);
+
+  const ended = resolveTodayList([gate], null, endedAt, liveNow);
+  assert.deepEqual(ended.shown, []);
+  assert.equal(ended.isLive, false);
+
+  // Combined previewDay + previewTime: previewTime wins in both directions.
+  const timeHidesDate = resolveTodayList([gate], '2026-12-20', at('2026-12-21T12:00+05:30'), liveNow);
+  assert.deepEqual(timeHidesDate.shown, []);
+  assert.equal(timeHidesDate.headingDay, '2026-12-21');
+  assert.equal(timeHidesDate.isLive, false);
+
+  const timeOverridesDate = resolveTodayList([gate], '2026-12-21', activeAt, liveNow);
+  assert.deepEqual(timeOverridesDate.shown, [gate]);
+  assert.equal(timeOverridesDate.headingDay, '2026-12-20');
+  assert.equal(timeOverridesDate.noteNow, activeAt);
+  assert.equal(timeOverridesDate.isLive, false);
+
+  // Standalone previewDay keeps full-day wording and pauses live refresh.
+  const dayOnly = resolveTodayList([gate], '2026-12-20', null, liveNow);
+  assert.deepEqual(dayOnly.shown, [gate]);
+  assert.equal(dayOnly.headingDay, '2026-12-20');
+  assert.equal(dayOnly.noteNow, null);
+  assert.equal(dayOnly.isLive, false);
+  assert.equal(closureRows(dayOnly.shown, PLACES, dayOnly.noteNow)[0]!.time, 'Closed 8:00 am – 8:00 pm');
+
+  // Live mode uses liveNow and keeps auto-refresh enabled.
+  const live = resolveTodayList([gate], null, null, at('2026-12-20T12:00+05:30'));
+  assert.deepEqual(live.shown, [gate]);
+  assert.equal(live.headingDay, null);
+  assert.equal(live.noteNow, at('2026-12-20T12:00+05:30'));
+  assert.equal(live.isLive, true);
+  assert.equal(closedHeading(live.headingDay), 'Closed today');
 });
 
 const time = (day: number, clock: string) => `2026-12-${day}T${clock}+05:30`;

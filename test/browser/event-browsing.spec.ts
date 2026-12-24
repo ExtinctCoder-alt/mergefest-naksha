@@ -92,13 +92,12 @@ for (const view of ['map', 'directory'] as const) {
     await expect(browse).toBeFocused();
     await expect(closed).toBeHidden();
     await page.goBack();
-    await expect(closed).toBeVisible();
+    await expect(closed).toBeHidden();
 
     const sharedDay = page.url();
     await page.reload();
-    await closed.click();
-    await expect(page.locator('#closed-list')).toContainText('Library maintenance');
-    await page.locator('#closed-list').getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(browse).toBeEnabled();
+    await expect(closed).toBeHidden();
     await browse.press('Enter');
     await expect(page.getByLabel('Date in Roorkee')).toHaveValue(saturday);
     await list.getByRole('button', { name: /Printmaking/ }).click();
@@ -106,7 +105,7 @@ for (const view of ['map', 'directory'] as const) {
     const details = page.locator(view === 'map' ? '.maplibregl-popup' : '#no-webgl-place-details');
     await expect(details.getByRole('heading', { name: venue })).toBeVisible();
     await expect(details.locator('.place-events')).toContainText('Printmaking');
-    await expect(details.locator('.place-closed')).toContainText('Test closure');
+    await expect(details.locator('.place-closed')).toHaveCount(0);
 
     await page.goto(sharedDay);
     await browse.click();

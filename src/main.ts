@@ -955,6 +955,7 @@ function setChosenTime(next: Date | undefined, { openOnly = next !== undefined, 
     window.history.replaceState(window.history.state, '', url);
   }
   syncChosenTimeUi();
+  refreshClosureTime?.(chosenTime?.getTime() ?? null);
   if (noWebgl.hidden) onMapTimeChange?.();
   else {
     refreshTextDirectory();
@@ -1109,22 +1110,26 @@ function syncEventPreviewNote(): void {
 }
 
 function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void): void {
-  const setEventDay = setUpTodayList(
+  const eventList = setUpTodayList(
     todayButton, todayDialog, events, places.features, previewDay,
     (place) => select(place, todayButton), eventListText(closures), chooseEventDay,
   );
-  const setClosureDay = setUpTodayList(
+  const closureList = setUpTodayList(
     closedButton, closedDialog, closures, places.features, previewDay,
-    (place) => select(place, closedButton), closedText,
+    (place) => select(place, closedButton), closedText, undefined, chosenTime?.getTime() ?? null,
   );
   refreshEventLists = (day) => {
-    setEventDay(day);
-    setClosureDay(day);
+    eventList.setDay(day);
+    closureList.setDay(day);
+  };
+  refreshClosureTime = (time) => {
+    closureList.setTime(time);
   };
   todayButton.disabled = false;
 }
 
 let refreshEventLists: ((day: string | null) => void) | undefined;
+let refreshClosureTime: ((time: number | null) => void) | undefined;
 
 function syncEventDayFromLocation(): void {
   const day = previewDayFrom(location.search);
@@ -2420,7 +2425,11 @@ function startMap({
 
   /** The places with a red ring: closed at the effective time, or closed on the previewed day. A closure that hasn't started has none. */
   function closedPlaces(): PlaceCollection {
-    const now = effectiveTime().getTime();
+    if (chosenTime) {
+      const now = chosenTime.getTime();
+      return { ...places, features: places.features.filter((place) => isClosedNow(place.properties.id, now)) };
+    }
+    const now = Date.now();
     return { ...places, features: places.features.filter((place) => (previewDay ? closureWatch.at(place.properties.id) : isClosedNow(place.properties.id, now))) };
   }
 
@@ -2999,15 +3008,17 @@ function openPlaceIds(at: Date): string[] {
 
 /** The note that a place is closed, or nothing when it isn't closed at the effective time (or on the previewed day). */
 function placeClosedNote(place: Place): HTMLElement | undefined {
+  if (chosenTime) {
+    const now = chosenTime.getTime();
+    const here = eventsToShow(closures, now).filter((closure) => closure.place === place.properties.id);
+    return here.length ? closureNote(here, now) : undefined;
+  }
   if (previewDay) {
     const here = closureWatch.at(place.properties.id);
     return here && closureNote(here, null);
   }
-  const now = effectiveTime().getTime();
-  const here = chosenTime
-    ? eventsToShow(closures, now).filter((closure) => closure.place === place.properties.id)
-    : closureWatch.at(place.properties.id);
-  return here?.length ? closureNote(here, now) : undefined;
+  const here = closureWatch.at(place.properties.id);
+  return here?.length ? closureNote(here, Date.now()) : undefined;
 }
 
 /** Swaps a place's closed note for an up-to-date one, so an ended closure goes. */
