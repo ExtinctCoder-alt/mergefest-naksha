@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { Place, PlaceCollection } from '../src/places.ts';
-import { findPlaces } from '../src/search.ts';
+import { findEvents, findPlaces } from '../src/search.ts';
+import type { CampusEvent } from '../src/events.ts';
 
 const text = readFileSync(new URL('../data/places.geojson', import.meta.url), 'utf8');
 const { features } = JSON.parse(text) as PlaceCollection;
@@ -128,4 +129,32 @@ test('finds nothing for short typos and for places that are not on the map', () 
   ]) {
     assert.deepEqual(ids(query), [], query);
   }
+});
+
+test('finds events by title, soonest first, until they end', () => {
+  const event = (id: string, title: string, start: string, end: string): CampusEvent =>
+    ({ id, title, place: 'sbi', start: `2026-12-${start}+05:30`, end: `2026-12-${end}+05:30` });
+  const events = [
+    event('sunday', 'Robotics Workshop', '27T15:00', '27T18:00'),
+    event('fest', 'Robotics Week', '21T09:00', '25T18:00'),
+    event('past', 'Robotics Workshop', '20T15:00', '20T18:00'),
+    event('saturday', 'Robotics Workshop', '26T15:00', '26T18:00'),
+    event('monday', 'Robotics Workshop', '28T15:00', '28T18:00'),
+    event('quiz', 'Campus Quiz', '23T10:00', '23T12:00'),
+  ];
+  const now = Date.parse('2026-12-23T11:00+05:30');
+  const found = (query: string, options = {}, at = now) => findEvents(events, query, at, options).map(({ id }) => id);
+
+  assert.deepEqual(found('robotics workshop'), ['saturday', 'sunday', 'monday']);
+  assert.deepEqual(found('workshop'), ['saturday', 'sunday', 'monday']);
+  // An event that lasts several days is still on, and only the next three are listed.
+  assert.deepEqual(found('Robotics'), ['fest', 'saturday', 'sunday']);
+  assert.deepEqual(found('worksop robotics'), ['saturday', 'sunday', 'monday']);
+  assert.deepEqual(found('worksop', { allowTypos: false }), []);
+  assert.deepEqual(found('quiz'), ['quiz']);
+  assert.deepEqual(found('quiz', {}, now + 60 * 60_000), []);
+  assert.deepEqual(found('quiz', { keepId: 'quiz' }, now + 60 * 60_000), ['quiz']);
+  assert.deepEqual(found(' '), []);
+  assert.deepEqual(found('cinema'), []);
+  assert.deepEqual(findEvents([], 'quiz', now), []);
 });

@@ -43,7 +43,7 @@ export function belongsToDay(event: CampusEvent, day: string): boolean {
   return start < istMidnight(nextDay(day)) && end > istMidnight(day);
 }
 
-function byTime(a: CampusEvent, b: CampusEvent): number {
+export function byTime(a: CampusEvent, b: CampusEvent): number {
   return Date.parse(a.start) - Date.parse(b.start) || Date.parse(a.end) - Date.parse(b.end);
 }
 

@@ -485,6 +485,14 @@ body {
   padding-block: 6px;
 }
 
+.place-search [id^='event-result-'] {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding-block: 6px;
+}
+
 .place-search [role='option']:hover,
 .place-search [aria-selected='true'] {
   background: var(--hover);

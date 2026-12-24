@@ -10,7 +10,11 @@ export function resolveEventLink(hash: string, events: readonly CampusEvent[]): 
   return { event: events.find((event) => event.id === id) };
 }
 
+export function formatEventHash(id: string): string {
+  return `#${EVENT_HASH_PREFIX}${id}`;
+}
+
 /** Keeps the current deployment path, including a PR preview's subdirectory. */
 export function eventShareUrl(location: Pick<Location, 'origin' | 'pathname' | 'search'>, id: string): string {
-  return `${location.origin}${location.pathname}${location.search}#${EVENT_HASH_PREFIX}${id}`;
+  return `${location.origin}${location.pathname}${location.search}${formatEventHash(id)}`;
 }

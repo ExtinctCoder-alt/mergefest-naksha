@@ -2,18 +2,22 @@ import { findRooms, roomQuery, type RoomMatch } from './rooms.ts';
 import { CATEGORIES } from './categories.ts';
 import type { Place } from './places.ts';
 import { parseMapSearch, unlistedResults, type MapResult } from './map-search.ts';
-import { findByMapName, findBuildings, findPlaces, normalizePlaceQuery } from './search.ts';
+import { formatEventTime, type CampusEvent } from './events.ts';
+import { findByMapName, findBuildings, findEvents, findPlaces, normalizePlaceQuery } from './search.ts';
 import { buildingRows, type MappedBuilding } from './buildings.ts';
 import { formatDigipin, parseDigipin } from './digipin.ts';
 import { canShowAll, showAllLabel } from './search-results.ts';
+
+const EVENT_ROW = 'event-result-';
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface BuildingSearch {
   load: () => Promise<MappedBuilding[]>;
   choose: (building: MappedBuilding) => void;
 }
 
-/** One row in the results: a place, a mapped feature, a spot typed as a DIGIPIN, or "Show all". */
-type Choice = { id: string; label: string; detail: string; choose: () => void; showAll?: boolean; group?: string };
+/** One row in the results: a place, an event, a mapped feature, a spot typed as a DIGIPIN, or "Show all". */
+type Choice = { id: string; label: string; detail: string; choose: () => void; showAll?: boolean; group?: string; end?: number };
 
 /** For the map: show every match at once, and hear when that should stop. */
 export interface ShowAllOnMap {
@@ -38,6 +42,7 @@ export function setUpPlaceSearch(
   buildings?: BuildingSearch,
   rooms?: { load: () => Promise<RoomMatch[]>; choose: (room: RoomMatch) => void },
   mapSearch?: { load: () => Promise<unknown>; choose: (row: MapResult) => void },
+  events?: { all: readonly CampusEvent[]; choose: (event: CampusEvent) => void },
 ): { refresh: () => void } {
   let matches: Choice[] = [];
   let index: MappedBuilding[] | undefined;
@@ -49,6 +54,7 @@ export function setUpPlaceSearch(
   let roomLoadFailed = false;
   let options: HTMLElement[] = [];
   let activeIndex = -1;
+  let eventTimer: ReturnType<typeof setTimeout> | undefined;
 
   function syncClearButton(): void {
     clearButton.hidden = input.value.length === 0;
@@ -60,6 +66,7 @@ export function setUpPlaceSearch(
   }
 
   function closeResults(): void {
+    clearTimeout(eventTimer);
     matches = [];
     options = [];
     activeIndex = -1;
@@ -93,7 +100,31 @@ export function setUpPlaceSearch(
     showAllOnMap!.show(found, query);
   }
 
-  function choices(): Choice[] {
+  function eventChoices(allowTypos: boolean, keep?: string): Choice[] {
+    if (!events) return [];
+    return findEvents(events.all, input.value, Date.now(), { allowTypos, keepId: keep?.replace(EVENT_ROW, '') })
+      .map((event) => {
+        const venue = places.find((place) => place.properties.id === event.place);
+        return {
+          id: EVENT_ROW + event.id,
+          label: event.title,
+          detail: [formatEventTime(event, true), ...(venue ? [getPlaceName(venue)] : [])].join(' · '),
+          group: 'Events',
+          end: Date.parse(event.end),
+          choose: () => events.choose(event),
+        };
+      });
+  }
+
+  /** Redraws when the next event in the results ends. */
+  function watchEventEnds(): void {
+    const now = Date.now();
+    const ends = matches.flatMap(({ end }) => (end && end > now ? [end - now] : []));
+    // A timer can't wait for more than 24 days, so look again after one.
+    if (ends.length) eventTimer = setTimeout(refreshMatches, Math.min(...ends, DAY_MS));
+  }
+
+  function choices(keep?: string): Choice[] {
     const code = onChooseDigipin ? parseDigipin(input.value) : undefined;
     const digipin: Choice[] = code
       ? [{ id: 'place-result-digipin', label: formatDigipin(code), detail: 'DIGIPIN', choose: () => onChooseDigipin!(code) }]
@@ -120,6 +151,8 @@ export function setUpPlaceSearch(
         detail: `${room.name} · ${room.floorLabel}`,
         choose: () => rooms!.choose(room),
       })),
+      // An event a typo away is only a guess, so leave it out when a place matches.
+      ...eventChoices(found.length === 0, keep),
       ...buildingRows(mapped).map(({ building, detail }) => ({
         id: `building-result-${building.osm.replace('/', '-')}`,
         label: building.name,
@@ -145,7 +178,7 @@ export function setUpPlaceSearch(
     if (list.hidden && !status.textContent) return;
     const active = matches[activeIndex]?.id;
     const scroll = list.scrollTop;
-    showResults();
+    showResults(false, active);
     const next = matches.findIndex(match => match.id === active);
     if (next >= 0) activate(next);
     list.scrollTop = scroll;
@@ -164,7 +197,7 @@ export function setUpPlaceSearch(
     if (index || matches.length === 0) refreshMatches();
   }
 
-  function showResults(loadIndexes = false): void {
+  function showResults(loadIndexes = false, keep?: string): void {
     if (loadIndexes && normalizePlaceQuery(input.value)) void loadBuildingIndex();
     if (loadIndexes && mapSearch && !mapIndex && !loadingMap && normalizePlaceQuery(input.value)) {
       loadingMap = true;
@@ -192,7 +225,8 @@ export function setUpPlaceSearch(
     }
     syncClearButton();
     closeResults();
-    matches = choices();
+    matches = choices(keep);
+    watchEventEnds();
     if (matches.length === 0) {
       if (normalizePlaceQuery(input.value)) {
         if (loadingRooms && roomQuery(input.value)) status.textContent = 'Searching rooms…';

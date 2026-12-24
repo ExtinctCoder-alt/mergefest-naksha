@@ -116,6 +116,43 @@ for (const view of ['map', 'directory'] as const) {
     expect(new URL(page.url()).searchParams.get('time')).toBe(timePreview);
   });
 
+  test(`finds an event by name in the ${view}`, async ({ page }) => {
+    await page.route('**/map/**', route => route.fulfill({ body: '' }));
+    await page.route(url => url.pathname === '/data/events.json' && url.searchParams.has('raw'), route => route.fulfill({
+      contentType: 'text/javascript',
+      body: `export default ${JSON.stringify(JSON.stringify(events))};`,
+    }));
+    if (view === 'directory') {
+      await page.addInitScript(() => {
+        const canvas = HTMLCanvasElement.prototype;
+        canvas.getContext = new Proxy(canvas.getContext, {
+          apply: (getContext, element, args) =>
+            args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
+        });
+      });
+    }
+    await page.clock.setFixedTime(friday);
+    await page.goto(`${url}?date=${sunday}#sbi`);
+    const details = page.locator(view === 'map' ? '.maplibregl-popup' : '#no-webgl-place-details');
+    await expect(details).toContainText('State Bank of India');
+
+    const search = page.locator('#place-search');
+    await search.fill('printmking');
+    await expect(page.getByRole('group', { name: 'Events' }).getByRole('option')).toHaveText(/Printmaking.*Sat, 19 Dec, 10:00 am/);
+    await search.press('ArrowDown');
+    await search.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`date=${sunday}#event=morning$`));
+    await expect(details.getByRole('heading', { name: venue })).toBeVisible();
+    await expect(details.locator('.place-events')).toContainText('Shared event');
+    await expect(details.locator('.place-events')).toContainText('Printmaking');
+
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`date=${sunday}#sbi$`));
+    await expect(details).toContainText('State Bank of India');
+    await page.goForward();
+    await expect(details.locator('.place-events')).toContainText('Printmaking');
+  });
+
   test(`jumps to the next scheduled event day in the ${view}`, async ({ page }) => {
     const wednesday = new Date('2026-12-16T12:00:00+05:30');
     const monday = '2026-12-21';

@@ -1,5 +1,6 @@
 import { CATEGORIES } from './categories.ts';
 import type { MappedBuilding } from './buildings.ts';
+import { byTime, type CampusEvent } from './events.ts';
 import type { Place } from './places.ts';
 
 export function normalizePlaceQuery(value: string): string {
@@ -39,7 +40,27 @@ function matchesSearchTerm({ category, keywords = [] }: Place['properties'], que
 /** The places that match what was typed: as spelled, or if there are none, the closest ones. */
 export function findPlaces(places: readonly Place[], input: string): Place[] {
   const found = findAsSpelled(places, input);
-  return found.length > 0 ? found : findByWords(places, input);
+  return found.length > 0 ? found : findByWords(places, input, placeWords);
+}
+
+export const EVENT_RESULT_LIMIT = 3;
+
+/**
+ * The next few events with this title that haven't ended, soonest first. `keepId` is
+ * the highlighted one, which stays even when it has just ended.
+ */
+export function findEvents(
+  events: readonly CampusEvent[],
+  input: string,
+  now: number,
+  { allowTypos = true, keepId }: { allowTypos?: boolean; keepId?: string } = {},
+): CampusEvent[] {
+  const query = normalizePlaceQuery(input);
+  if (!query) return [];
+  const upcoming = events.filter((event) => Date.parse(event.end) > now || event.id === keepId);
+  const spelled = upcoming.filter(({ title }) => matchesWord(title, query));
+  const found = spelled.length || !allowTypos ? spelled : findByWords(upcoming, input, eventWords);
+  return found.sort(byTime).slice(0, EVENT_RESULT_LIMIT);
 }
 
 function findAsSpelled(places: readonly Place[], input: string): Place[] {
@@ -90,16 +111,16 @@ function wordsOf(text: string): string[] {
   return text.toLowerCase().replaceAll('.', '').match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 }
 
-interface PlaceWords {
+interface SearchWords {
   names: string[];
   /** From the keywords and category. These have to be spelled right. */
   terms: string[];
 }
 
 // Places don't change while the page is open, so split each one up only once.
-const wordsByPlace = new WeakMap<Place, PlaceWords>();
+const wordsByPlace = new WeakMap<Place, SearchWords>();
 
-function placeWords(place: Place): PlaceWords {
+function placeWords(place: Place): SearchWords {
   let words = wordsByPlace.get(place);
   if (!words) {
     const { name, name_hi = '', aliases = [], keywords = [], category } = place.properties;
@@ -112,16 +133,20 @@ function placeWords(place: Place): PlaceWords {
   return words;
 }
 
-/** Finds places that have every typed word, in any order. Keeps only the ones with the fewest typos. */
-function findByWords(places: readonly Place[], input: string): Place[] {
+function eventWords({ title }: CampusEvent): SearchWords {
+  return { names: wordsOf(title), terms: [] };
+}
+
+/** Finds rows that have every typed word, in any order. Keeps only the ones with the fewest typos. */
+function findByWords<T>(rows: readonly T[], input: string, wordsFor: (row: T) => SearchWords): T[] {
   const typed = wordsOf(input)
     .filter((word) => !FILLER.has(word))
     .map((word) => SAME_WORD.get(word) ?? word);
   // One or two letters are the start of too many words to go by.
   if (!typed.some((word) => word.length >= 3)) return [];
 
-  const matches = places.flatMap((place) => {
-    const words = placeWords(place);
+  const matches = rows.flatMap((row) => {
+    const words = wordsFor(row);
     let typos = 0;
     let notInName = 0;
     for (const word of typed) {
@@ -129,14 +154,14 @@ function findByWords(places: readonly Place[], input: string): Place[] {
       notInName++;
       if (word.length < 3 || !words.terms.some((term) => term.startsWith(word))) typos += typosIn(word, words.names);
     }
-    return typos < Infinity ? [{ place, typos, notInName, length: words.names.length }] : [];
+    return typos < Infinity ? [{ row, typos, notInName, length: words.names.length }] : [];
   });
   const fewest = Math.min(...matches.map(({ typos }) => typos));
   return matches
     .filter(({ typos }) => typos === fewest)
     // With fewer other words the match is closer: "rajender" is the bhawan before its canteen.
     .sort((a, b) => a.notInName - b.notInName || a.length - b.length)
-    .map(({ place }) => place);
+    .map(({ row }) => row);
 }
 
 /** How many typos away the closest name word is. Infinity if they're all too different. */

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { CampusEvent } from '../src/events.ts';
 import { setUpPlaceSearch, type BuildingSearch, type ShowAllOnMap } from '../src/place-search.ts';
 import type { Place } from '../src/places.ts';
 import type { MappedBuilding } from '../src/buildings.ts';
@@ -68,7 +69,7 @@ const samplePlaces: Place[] = [
 ];
 
 function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samplePlaces, buildings?: BuildingSearch, rooms?: Parameters<typeof setUpPlaceSearch>[11],
-  mapSearch?: Parameters<typeof setUpPlaceSearch>[12]) {
+  mapSearch?: Parameters<typeof setUpPlaceSearch>[12], events?: Parameters<typeof setUpPlaceSearch>[13]) {
   const previousDocument = globalThis.document;
   globalThis.document = {
     createElement: () => new FakeElement(),
@@ -96,6 +97,7 @@ function createSearchFixture(showAllOnMap?: ShowAllOnMap, places: Place[] = samp
     buildings,
     rooms,
     mapSearch,
+    events,
   );
 
   return {
@@ -616,4 +618,69 @@ test('late room results leave a matching place first and keep its keyboard selec
   } finally {
     fixture.cleanup();
   }
+});
+
+const workshop = (id: string, title: string, start: string, end: string): CampusEvent =>
+  ({ id, title, place: 'new-lecture-hall-complex', start: `${start}+05:30`, end: `${end}+05:30` });
+
+test('events come below places and open from their row, and Enter still opens the first place', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse('2026-12-23T12:00+05:30') });
+  const opened: string[] = [];
+  const { input, list, status, chosen, cleanup } = createSearchFixture(undefined, samplePlaces, undefined, undefined, undefined, {
+    all: [workshop('talk', 'Lecture on bridges', '2026-12-26T15:00', '2026-12-26T18:00')],
+    choose: (event) => opened.push(event.id),
+  });
+  t.after(cleanup);
+
+  input.value = 'lecture';
+  input.dispatch('input');
+  assert.equal(status.textContent, '2 matches');
+  assert.equal(list.children[0]!.id, 'place-result-new-lecture-hall-complex');
+  assert.equal(list.children[1]!.attributes.get('aria-label'), 'Events');
+  const row = list.children[1]!.children[1]!;
+  assert.equal(row.children[0]!.textContent, 'Sat, 26 Dec, 3:00 pm – 6:00 pm · New Lecture Hall Complex');
+
+  input.dispatch('keydown', { key: 'Enter' });
+  assert.equal(chosen.length, 1);
+  assert.deepEqual(opened, []);
+
+  input.value = 'bridges';
+  input.dispatch('input');
+  input.dispatch('keydown', { key: 'Enter' });
+  assert.deepEqual(opened, ['talk']);
+  assert.equal(input.value, 'Lecture on bridges');
+});
+
+test('an event that ends leaves the results, unless its row is highlighted', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse('2026-12-23T12:00+05:30') });
+  const { input, list, status, cleanup } = createSearchFixture(undefined, samplePlaces, undefined, undefined, undefined, {
+    all: [
+      workshop('first', 'Quiz prelims', '2026-12-23T11:00', '2026-12-23T12:10'),
+      workshop('second', 'Quiz finals', '2026-12-23T11:00', '2026-12-23T12:20'),
+      workshop('third', 'Quiz awards', '2027-02-23T11:00', '2027-02-23T12:20'),
+    ],
+    choose() {},
+  });
+  t.after(cleanup);
+  const shown = () => list.children[0]!.children.slice(1).map((row) => row.id.replace('event-result-', ''));
+
+  input.value = 'quiz';
+  input.dispatch('input');
+  assert.deepEqual(shown(), ['first', 'second', 'third']);
+  input.dispatch('keydown', { key: 'ArrowDown' });
+  input.dispatch('keydown', { key: 'ArrowDown' });
+  t.mock.timers.tick(10 * 60_000);
+  assert.deepEqual(shown(), ['second', 'third']);
+  assert.equal(input.attributes.get('aria-activedescendant'), 'event-result-second');
+
+  t.mock.timers.tick(10 * 60_000);
+  assert.deepEqual(shown(), ['second', 'third']);
+  assert.equal(input.attributes.get('aria-activedescendant'), 'event-result-second');
+  input.dispatch('input');
+  assert.deepEqual(shown(), ['third']);
+  assert.equal(status.textContent, '1 match');
+
+  input.dispatch('keydown', { key: 'Escape' });
+  t.mock.timers.tick(25 * 60 * 60_000);
+  assert.equal(list.hidden, true);
 });

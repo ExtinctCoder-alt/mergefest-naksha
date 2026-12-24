@@ -33,7 +33,7 @@ import { closedText, isClosedAt, type Closure } from './closures.ts';
 import { syncTextDirectory, type DirectoryRow } from './text-directory.ts';
 import { locateErrorMessage, OFF_CAMPUS_MESSAGE } from './locate-messages.ts';
 import { eventList } from './event-list.ts';
-import { resolveEventLink } from './event-link.ts';
+import { formatEventHash, resolveEventLink } from './event-link.ts';
 import { watchEvents } from './event-watch.ts';
 import { eventsToShow, formatDay, previewDayFrom, type CampusEvent } from './events.ts';
 import { fallbackLabels } from './fallback-labels.ts';
@@ -1099,6 +1099,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
         openFallbackFeature(feature);
       },
     },
+    { all: events, choose(event) {
+      rememberHash(formatEventHash(event.id));
+      syncFallbackFromLocation();
+    } },
   );
   searchClear.addEventListener('click', () => {
     if (!selection) return;
@@ -2258,6 +2262,12 @@ function startMap({
       openRoom(room);
     } },
     { load: () => loadMapIndex('map-search.json'), choose: selectMapped },
+    { all: events, choose(event) {
+      showActions(false);
+      rememberHash(formatEventHash(event.id));
+      if (noWebgl.hidden) showLocation(searchInput);
+      else syncFallbackFromLocation();
+    } },
   );
   savedPlacesUi = setUpSavedPlaces(
     savedPlaces, savedContainer, places.features, selectPlace, focusWhenNoChips,
@@ -2565,7 +2575,7 @@ function startMap({
   }
 
   /** Shows the selection in the address and clears the previous selection. */
-  function showLocation(): void {
+  function showLocation(returnFocusTo: HTMLElement = map.getCanvas()): void {
     const pinCode = pinHashCode(window.location.hash);
     if (pinCode !== undefined) {
       showPinFromCode(pinCode, map.getCanvas(), { updateHistory: false });
@@ -2595,7 +2605,7 @@ function startMap({
       map,
       { center: place.geometry.coordinates, zoom: Math.max(map.getZoom(), 17) },
       prefersReducedMotion(),
-      () => openPopup(place, map.getCanvas(), { updateHistory: false }),
+      () => openPopup(place, returnFocusTo, { updateHistory: false }),
     );
   }
 
