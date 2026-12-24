@@ -646,9 +646,12 @@ test.describe('recent places', () => {
   });
 });
 
-test('Open now keeps dismissed search results closed across filter and timer updates', async ({ page }) => {
+test.describe('dismissed search results', () => {
+  test.use({ startOnMap: false });
+
+  test('Open now keeps dismissed search results closed across filter and timer updates', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-21T11:00:00+05:30') });
-  await page.reload();
+  await page.goto('/');
   // Until the map is there, the search box isn't listening.
   await expect(page.locator('.maplibregl-canvas')).toBeVisible();
   const input = page.locator('#place-search');
@@ -669,6 +672,8 @@ test('Open now keeps dismissed search results closed across filter and timer upd
   await input.press('ArrowDown');
   await expect(results).toBeVisible();
   await expect(input).toHaveAttribute('aria-expanded', 'true');
+});
+
 });
 
 test('desktop toolbar collapses into compact search bar, persists across reloads, and keeps popups clear', async ({ page }) => {
