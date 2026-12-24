@@ -1,4 +1,5 @@
 import { CATEGORIES } from './categories.ts';
+import { setUpMyRooms, type MyRooms } from './my-rooms.ts';
 import { setUpMyLists, type ShowListOnMap } from './named-lists.ts';
 import { groupPlaces, type Place } from './places.ts';
 import type { NamedPlaceList, NamedPlaceLists } from './saved-places.ts';
@@ -17,6 +18,7 @@ export function setUpPlaceList(
   printList: (list: NamedPlaceList, opener: HTMLButtonElement) => void,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
   isPlaceVisible?: (place: Place) => boolean,
+  myRooms?: MyRooms,
 ): { refresh: () => void } {
   const title = document.createElement('h2');
   title.id = 'place-list-title';
@@ -49,11 +51,19 @@ export function setUpPlaceList(
     },
   }, printList);
 
-  body.append(myLists);
+  const saved = document.createElement('div');
+  saved.append(myLists);
+  let refreshRooms: (() => void) | undefined;
+  if (myRooms) {
+    const section = document.createElement('section');
+    refreshRooms = setUpMyRooms(section, myRooms);
+    saved.append(section);
+  }
+  body.append(saved);
 
   function renderBody(): void {
-    // Leave the saved-list controls mounted so a clock tick cannot blur them.
-    while (myLists.nextSibling) myLists.nextSibling.remove();
+    // Leave the saved lists' and rooms' controls mounted so a clock tick cannot blur them.
+    while (saved.nextSibling) saved.nextSibling.remove();
     const visiblePlaces = isPlaceVisible ? places.filter(isPlaceVisible) : places;
     for (const group of groupPlaces(visiblePlaces)) {
       const { label, color, darkColor } = CATEGORIES[group.category];
@@ -88,6 +98,7 @@ export function setUpPlaceList(
   button.addEventListener('click', () => {
     renderBody();
     refreshLists();
+    refreshRooms?.();
     for (const btn of body.querySelectorAll<HTMLButtonElement>('button[data-place-id]')) {
       const found = places.find((p) => p.properties.id === btn.dataset.placeId);
       if (found) btn.textContent = getPlaceName(found);

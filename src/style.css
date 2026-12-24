@@ -798,6 +798,40 @@ body {
   outline-offset: 2px;
 }
 
+.my-rooms li {
+  padding-bottom: 8px;
+}
+
+.my-rooms li p {
+  margin: 0;
+  padding: 0 8px;
+  font-size: 14px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.my-rooms li .my-room-title {
+  padding: 8px;
+  font-size: 15px;
+  color: inherit;
+}
+
+.my-rooms .list-management,
+.my-rooms .list-name-form {
+  margin-left: 8px;
+}
+
+/* The place list makes every button in a row fill it. */
+.my-rooms li .list-management button,
+.my-rooms li .list-name-form button {
+  width: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--navy);
+}
+
 .place h2 {
   margin: 0 18px 4px 0;
   font-size: 15px;

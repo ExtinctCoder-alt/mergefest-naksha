@@ -3,6 +3,7 @@ import type { Place } from './places.ts';
 export const RECENT_LIMIT = 5;
 const SAVED_PLACES = 'naksha.saved-places.v1';
 const NAMED_LISTS = 'naksha.named-lists.v1';
+const SAVED_ROOMS = 'naksha.saved-rooms.v1';
 
 type SavedStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -241,6 +242,112 @@ export function openNamedPlaceLists(
         const placeIds = included ? [...list.placeIds, current] : list.placeIds.filter((other) => other !== current);
         return { ...list, placeIds };
       }));
+    },
+  };
+}
+
+/** A room is its building's id and its own id, as two buildings can both have a room 004. */
+export interface RoomKey {
+  readonly building: string;
+  readonly id: string;
+}
+
+export interface SavedRoom extends RoomKey {
+  /** The room's label and its building's name, to show when the room index can't be used. */
+  readonly label: string;
+  readonly name: string;
+  readonly note: string;
+}
+
+export interface SavedRooms {
+  /** In the order they were saved. A room stays until it's removed, even if it's no longer on the map. */
+  all(): readonly SavedRoom[];
+  isSaved(room: RoomKey): boolean;
+  save(room: Omit<SavedRoom, 'note'>): void;
+  remove(room: RoomKey): void;
+  setNote(room: RoomKey, note: string): void;
+}
+
+/** Whether both are the same room. */
+export function isSameRoom(a: RoomKey, b: RoomKey): boolean {
+  return a.building === b.building && a.id === b.id;
+}
+
+/**
+ * Saved rooms and their notes, kept only in this browser.
+ * `resolve` gives a building's current id, or undefined if it's gone.
+ * Returns undefined when storage is blocked or full.
+ */
+export function openSavedRooms(
+  resolve: (id: string) => string | undefined,
+  storage: () => SavedStorage = () => localStorage,
+): SavedRooms | undefined {
+  const stored = savedJson(SAVED_ROOMS, storage);
+  // Notes of rooms removed since the page opened, so that a second tap on the star undoes the first.
+  const removedNotes = new Map<string, string>();
+  const noteKey = ({ building, id }: RoomKey) => JSON.stringify([building, id]);
+
+  // Read every time rather than keeping a copy, so that two open tabs don't undo each other's changes.
+  function read(): SavedRoom[] {
+    let data: unknown;
+    try {
+      data = stored.read();
+    } catch {
+      return [];
+    }
+    if (!Array.isArray(data)) return [];
+    const rooms: SavedRoom[] = [];
+    for (const entry of data) {
+      if (typeof entry?.building !== 'string' || typeof entry.id !== 'string') continue;
+      const { id, label, name, note } = entry;
+      const room = {
+        // A building that's gone keeps its old id, so that its rooms can still be listed and removed.
+        building: resolve(entry.building) ?? entry.building,
+        id,
+        label: typeof label === 'string' ? label : id,
+        name: typeof name === 'string' ? name : '',
+        note: typeof note === 'string' ? note : '',
+      };
+      // Two old building ids can lead to the same room.
+      const same = rooms.findIndex((other) => isSameRoom(other, room));
+      if (same < 0) rooms.push(room);
+      else if (!rooms[same]!.note) rooms[same] = { ...rooms[same]!, note: room.note };
+    }
+    return rooms;
+  }
+
+  function write(rooms: SavedRoom[]): void {
+    try {
+      stored.write(rooms);
+    } catch {
+      // Storage can fill up later. What was saved before is still there.
+    }
+  }
+
+  try {
+    // Reading can work where writing doesn't, so try both. This also stores the current ids.
+    stored.write(read());
+  } catch {
+    return undefined;
+  }
+
+  return {
+    all: read,
+    isSaved: (room) => read().some((other) => isSameRoom(other, room)),
+    save({ building, id, label, name }) {
+      const rooms = read();
+      const room = { building, id, label, name, note: removedNotes.get(noteKey({ building, id })) ?? '' };
+      if (!rooms.some((other) => isSameRoom(other, room))) write([...rooms, room]);
+    },
+    remove(room) {
+      const rooms = read();
+      const saved = rooms.find((other) => isSameRoom(other, room));
+      if (!saved) return;
+      removedNotes.set(noteKey(room), saved.note);
+      write(rooms.filter((other) => other !== saved));
+    },
+    setNote(room, note) {
+      write(read().map((other) => (isSameRoom(other, room) ? { ...other, note: note.trim() } : other)));
     },
   };
 }

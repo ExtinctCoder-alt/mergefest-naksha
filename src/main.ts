@@ -95,7 +95,8 @@ import { setUpOffline, type OfflineController, type OfflineStatus } from './offl
 import { setUpPrint } from './print.ts';
 import './print.css';
 import { setUpTodayList } from './today-list.ts';
-import { openNamedPlaceLists, openSavedPlaces, setUpSavedPlaces, type SavedBuilding, type SavedPlacesUi } from './saved-places.ts';
+import type { MyRooms } from './my-rooms.ts';
+import { openNamedPlaceLists, openSavedPlaces, openSavedRooms, setUpSavedPlaces, type SavedBuilding, type SavedPlacesUi } from './saved-places.ts';
 import { countByCategory, rankPlaces, type Place, type PlaceCollection } from './places.ts';
 import { ResetNorthControl } from './reset-north-control.ts';
 import { browserStorage, satelliteSource, savedSatellite, saveSatellite, setSatellite } from './satellite.ts';
@@ -334,8 +335,12 @@ function closeActiveRoom(): void {
 
 function openRoomPanel(
   target: { building: string; name: string; id?: string },
-  trigger: HTMLElement,
-  { updateHistory = true }: { updateHistory?: boolean } = {},
+  trigger: Pick<HTMLElement, 'focus'>,
+  { updateHistory = true, onStar, onError = (message) => { searchStatus.textContent = message; } }: {
+    updateHistory?: boolean;
+    onStar?: () => void;
+    onError?: (message: string) => void;
+  } = {},
 ): void {
   if (activeRoom && activeRoom.building === target.building && target.id !== undefined && activeRoom.select?.(target.id)) {
     if (updateHistory) rememberHash(formatRoomHash(target.building, target.id));
@@ -356,6 +361,8 @@ function openRoomPanel(
       if (activeRoom !== session || abort.signal.aborted) return;
       return showRoom(target, indoorRoot, trigger, {
         signal: abort.signal,
+        savedRooms,
+        onStar,
         shareUrl: (roomId) => roomShareUrl(window.location, target.building, roomId),
         onReady: (handle) => {
           if (activeRoom === session) session.select = handle.select;
@@ -375,7 +382,7 @@ function openRoomPanel(
     .catch(() => {
       if (activeRoom !== session || abort.signal.aborted) return;
       activeRoom = undefined;
-      searchStatus.textContent = 'Room directions unavailable. Please try again.';
+      onError('Room directions unavailable. Please try again.');
     });
 }
 
@@ -504,6 +511,17 @@ let fallbackPlace: Place | undefined;
 let mappedLabels: ReadonlyMap<string, string> | undefined;
 const savedPlaces = openSavedPlaces((id) => resolveSavedSelection(id, places.features, resolveSavedId, mappedLabels));
 const namedLists = openNamedPlaceLists(resolveSavedId);
+// Undefined when localStorage is blocked: then rooms have no star and there's no My rooms.
+const savedRooms = openSavedRooms(resolveSavedId);
+const myRooms: MyRooms | undefined = savedRooms && {
+  saved: savedRooms,
+  loadIndex: loadRooms,
+  buildingName({ building, name }) {
+    const place = findPlace(building);
+    return place ? displayPlaceName(place, currentLang) : name;
+  },
+  open: openRoomPanel,
+};
 const createAddToListButton = setUpListPicker(listPicker, namedLists);
 // Stays undefined when localStorage is blocked: then there are no stars or chips.
 let savedPlacesUi: SavedPlacesUi | undefined;
@@ -1183,7 +1201,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace,
     { available: () => false, show: () => {} },
     (list, opener) => openListPrint(new Set(list.placeIds), opener),
-    (p) => displayPlaceName(p, currentLang));
+    (p) => displayPlaceName(p, currentLang), undefined, myRooms);
   setUpPlaceSearch(
     searchInput, searchClear, searchResults, searchStatus, places.features,
     (place) => openFallbackPlace(place), (code) => openFallbackPin(lookUpPin(code)), (p) => displayPlaceName(p, currentLang),
@@ -2157,6 +2175,7 @@ function startMap({
     (list, opener) => openListPrint(new Set(list.placeIds), opener),
     (p) => displayPlaceName(p, currentLang),
     isOpenUnderActiveFilter,
+    myRooms,
   );
   setUpEventLists(selectPlace);
 

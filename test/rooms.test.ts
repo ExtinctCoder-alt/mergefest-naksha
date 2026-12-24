@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { checkIndoor, indoorFiles } from '../scripts/indoor.ts';
 import { showRoom } from '../src/room-panel-view.ts';
 import { findRooms, hasIndoorRooms, roomQuery, type Indoor, type RoomMatch } from '../src/rooms.ts';
+import { openSavedRooms } from '../src/saved-places.ts';
 
 const fixture: Indoor = JSON.parse(readFileSync('test/fixtures/sample-hall.json', 'utf8'));
 
@@ -277,6 +278,40 @@ test('showRoom without an id opens the first floor unselected, lets users browse
       close.click();
       assert.equal(dialog.removed, true);
       assert.equal(trigger.focused, true);
+    },
+  );
+});
+
+test('the star saves the room selected in the panel, and is left out without a room or storage', async () => {
+  const values = new Map<string, string>();
+  const savedRooms = openSavedRooms((id) => id, () => ({
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => { values.set(key, value); },
+  }))!;
+  await withFakeDom(
+    async () => ({ ok: true, json: async () => fixture }),
+    async (body) => {
+      const root = new URL('https://example.test/indoor/');
+      const trigger = new FakeNode('button') as unknown as HTMLElement;
+      await showRoom({ building: 'sample-hall', name: 'Sample Hall' }, root, trigger, { savedRooms });
+      const button = (text: string) => body.children[0]!.querySelectorAll('button').find(b => b.textContent === text);
+      assert.equal(button('☆ Save room'), undefined);
+
+      button('G01')!.click();
+      button('☆ Save room')!.click();
+      assert.equal(button('★ Saved')!.getAttribute('aria-label'), 'Remove room G01 from My rooms');
+      assert.deepEqual(savedRooms.all(), [{ building: 'sample-hall', id: 'a', label: 'G01', name: 'Sample Hall', note: '' }]);
+
+      button('First floor')!.click();
+      button('101')!.click();
+      assert.ok(button('☆ Save room'));
+      button('Ground floor')!.click();
+      button('G01')!.click();
+      button('★ Saved')!.click();
+      assert.deepEqual(savedRooms.all(), []);
+
+      await showRoom({ building: 'sample-hall', name: 'Sample Hall', id: 'a' }, root, trigger);
+      assert.ok(!body.children[1]!.querySelectorAll('button').some(b => b.textContent.includes('Save')));
     },
   );
 });

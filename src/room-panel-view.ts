@@ -1,4 +1,5 @@
-import type { Indoor, Point } from './rooms.ts';
+import type { Indoor, Point, Room } from './rooms.ts';
+import type { SavedRooms } from './saved-places.ts';
 import { createLinkControl } from './share-place.ts';
 
 export interface RoomPanelTarget {
@@ -8,6 +9,10 @@ export interface RoomPanelTarget {
 }
 
 export interface RoomPanelOptions {
+  /** Left out when storage is blocked: then rooms have no star. */
+  savedRooms?: SavedRooms;
+  /** Called after the star saves or removes a room. */
+  onStar?: () => void;
   shareUrl?: (roomId: string) => string;
   onSelect?: (roomId: string | undefined) => void;
   onClose?: () => void;
@@ -67,7 +72,31 @@ function diagram(data: Indoor, floorId: string, selected: string) {
   return svg;
 }
 
-export async function showRoom(match: RoomPanelTarget, root: URL, trigger: HTMLElement, options: RoomPanelOptions = {}) {
+function starButton(saved: SavedRooms, room: Room, { building, name }: RoomPanelTarget, onStar?: () => void) {
+  const key = { building, id: room.id };
+  const star = button('', () => {
+    if (saved.isSaved(key)) saved.remove(key);
+    else saved.save({ ...key, label: room.label, name });
+    sync();
+    onStar?.();
+  });
+  star.className = 'room-star';
+  function sync() {
+    const isSaved = saved.isSaved(key);
+    star.textContent = isSaved ? '★ Saved' : '☆ Save room';
+    star.setAttribute('aria-label', isSaved ? `Remove room ${room.label} from My rooms` : `Save room ${room.label} to My rooms`);
+  }
+  sync();
+  return star;
+}
+
+/** `trigger` gets the focus back when the panel closes. */
+export async function showRoom(
+  match: RoomPanelTarget,
+  root: URL,
+  trigger: Pick<HTMLElement, 'focus'>,
+  options: RoomPanelOptions = {},
+) {
   if (options.signal?.aborted) return;
   const panel = document.createElement('dialog');
   panel.className = 'room-panel';
@@ -132,6 +161,7 @@ export async function showRoom(match: RoomPanelTarget, root: URL, trigger: HTMLE
         alert.textContent = notice;
         items.push(alert);
       }
+      if (room && options.savedRooms) items.push(starButton(options.savedRooms, room, match, options.onStar));
       items.push(directions);
       if (room && options.shareUrl) {
         items.push(createLinkControl({
