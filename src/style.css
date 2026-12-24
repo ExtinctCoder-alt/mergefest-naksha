@@ -983,6 +983,19 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.dropped-pin-actions[hidden] {
+  display: none;
+}
+
+/* Phones zoom in on a field with smaller text. */
+.dropped-pin-card .list-name-form input {
+  font-size: 16px;
+}
+
+.dropped-pin-card .list-name-form button {
+  margin-top: 8px;
+}
+
 .dropped-pin-actions {
   display: flex;
   flex-wrap: wrap;

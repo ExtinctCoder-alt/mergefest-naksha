@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pinHashCode } from '../src/dropped-pin.ts';
+import { pinFromHash } from '../src/dropped-pin.ts';
 import { eventShareUrl, resolveEventLink } from '../src/event-link.ts';
 import { eventsOnDay, type CampusEvent } from '../src/events.ts';
 import { parsePlaceId } from '../src/place-link.ts';
@@ -41,9 +41,9 @@ test('the same link resolves a corrected event or reports when its ID is gone', 
 test('event hashes are separate from existing place and pin links', () => {
   const hash = `#event=${first.id}`;
   assert.equal(parsePlaceId(hash), undefined);
-  assert.equal(pinHashCode(hash), undefined);
+  assert.equal(pinFromHash(hash), undefined);
   assert.equal(parsePlaceId('#central-library'), first.place);
-  assert.equal(pinHashCode('#pin=3KM-FJ8-5KJ7'), '3KM-FJ8-5KJ7');
+  assert.ok('pin' in pinFromHash('#pin=CPM-235-JLKL')!);
   assert.equal(resolveEventLink('#central-library', [first]), undefined);
   assert.equal(resolveEventLink('#pin=3KM-FJ8-5KJ7', [first]), undefined);
 });

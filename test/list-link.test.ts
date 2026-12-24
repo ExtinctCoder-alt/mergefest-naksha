@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pinHashCode } from '../src/dropped-pin.ts';
+import { pinFromHash } from '../src/dropped-pin.ts';
 import { resolveEventLink } from '../src/event-link.ts';
 import { formatListHash, listLinkProblem, listNoteText, listShareUrl, resolveListLink } from '../src/list-link.ts';
 import { resolvePlaceId } from '../src/place-ids.ts';
@@ -60,7 +60,7 @@ test('a damaged link or one with no places left says so', () => {
 test('list links are separate from place, pin and event links', () => {
   const hash = formatListHash('Banks', ['sbi']);
   assert.equal(parsePlaceId(hash), undefined);
-  assert.equal(pinHashCode(hash), undefined);
+  assert.equal(pinFromHash(hash), undefined);
   assert.equal(resolveEventLink(hash, []), undefined);
   for (const other of ['', '#sbi', '#pin=39J-49L-L8T4', '#event=list=']) assert.equal(resolveListLink(other, resolve), undefined);
 });

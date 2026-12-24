@@ -67,9 +67,11 @@ import {
   formatPinHash,
   lookUpPin,
   pinAt,
-  pinHashCode,
+  namePin,
+  pinFromHash,
   pinShareUrl,
   type DroppedPin,
+  type PinLookup,
 } from './dropped-pin.ts';
 import { pinCardContent } from './pin-card.ts';
 import { createLongPress, listenForLongPress, type ScreenPoint } from './long-press.ts';
@@ -826,18 +828,20 @@ function clearFallbackPlace(next?: MappedBuilding | MapResult): void {
 }
 
 /** Shows a pin from a link or a typed DIGIPIN above the list, or says why it can't. */
-function openFallbackPin(code: string, updateHistory = true): void {
+function openFallbackPin(found: PinLookup, updateHistory = true): void {
   clearFallbackPlace();
   clearFallbackPin();
-  const found = lookUpPin(code);
   if ('error' in found) return showNotice(found.error);
   hidePlaceNotFound();
   if (updateHistory) rememberHash(formatPinHash(found.pin));
-  const content = pinCardContent(found.pin, places.features, createPinLinkControl(found.pin), () => {
-    clearFallbackPin();
-    history.pushState(null, '', clearedPlaceUrl(window.location));
-    lastHandledHash = window.location.hash;
-    focusWhenNoChips().focus();
+  const content = pinCardContent(found.pin, places.features, createPinLinkControl(found.pin), {
+    onRename: (name) => openFallbackPin({ pin: renamePin(found.pin, name) }, false),
+    onRemove() {
+      clearFallbackPin();
+      history.pushState(null, '', clearedPlaceUrl(window.location));
+      lastHandledHash = window.location.hash;
+      focusWhenNoChips().focus();
+    },
   });
   fallbackPin.append(content);
   fallbackPin.hidden = false;
@@ -899,11 +903,19 @@ function clearFallbackPin(): void {
   fallbackPin.replaceChildren();
 }
 
+/** Names the pin in the address too. It is still the same pin, so Back doesn't step through its names. */
+function renamePin(pin: DroppedPin, name: string): DroppedPin {
+  const named = namePin(pin, name);
+  history.replaceState(null, '', formatPinHash(named));
+  lastHandledHash = window.location.hash;
+  return named;
+}
+
 function createPinLinkControl(pin: DroppedPin): HTMLElement {
   return createLinkControl({
     buttonText: 'Copy link',
     buttonLabel: 'Copy a link to this pin',
-    title: 'Dropped pin',
+    title: pin.name ?? 'Dropped pin',
     url: () => pinShareUrl(window.location, pin),
     copyOnly: true,
   });
@@ -1051,8 +1063,8 @@ function syncFallbackFromLocation(): void {
     return;
   }
   closeActiveRoom();
-  const pinCode = pinHashCode(window.location.hash);
-  if (pinCode !== undefined) return openFallbackPin(pinCode, false);
+  const linkedPin = pinFromHash(window.location.hash);
+  if (linkedPin) return openFallbackPin(linkedPin, false);
   clearFallbackPin();
   const { place, building, notice } = placeFromLocation();
   if (place) {
@@ -1168,7 +1180,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     (p) => displayPlaceName(p, currentLang));
   setUpPlaceSearch(
     searchInput, searchClear, searchResults, searchStatus, places.features,
-    (place) => openFallbackPlace(place), openFallbackPin, (p) => displayPlaceName(p, currentLang),
+    (place) => openFallbackPlace(place), (code) => openFallbackPin(lookUpPin(code)), (p) => displayPlaceName(p, currentLang),
     undefined, undefined, { load: loadBuildings, choose: openFallbackFeature },
     { load: loadRooms, choose: openRoom },
     {
@@ -2199,10 +2211,9 @@ function startMap({
 
   /** The pin can be removed or changed in the list while the map is away. */
   function restorePin(): void {
-    const code = pinHashCode(window.location.hash);
-    if (code === undefined) return removePin({ updateHistory: false });
-    const found = lookUpPin(code);
-    if ('error' in found || found.pin.code !== pin?.code) showPinFromCode(code, map.getCanvas(), { updateHistory: false });
+    const found = pinFromHash(window.location.hash);
+    if (!found) return removePin({ updateHistory: false });
+    if ('error' in found || !pin || formatPinHash(found.pin) !== formatPinHash(pin)) showFoundPin(found, map.getCanvas(), { updateHistory: false });
   }
 
   const selectionHold = new SelectionHold(() => {
@@ -2330,7 +2341,7 @@ function startMap({
     (place) => selectPlace(place, searchInput),
     (code) => {
       showActions(false);
-      showPinFromCode(code, searchInput);
+      showFoundPin(lookUpPin(code), searchInput);
     },
     (p) => displayPlaceName(p, currentLang),
     {
@@ -2670,9 +2681,9 @@ function startMap({
       return;
     }
     closeActiveRoom();
-    const pinCode = pinHashCode(window.location.hash);
-    if (pinCode !== undefined) {
-      showPinFromCode(pinCode, map.getCanvas(), { updateHistory: false });
+    const linkedPin = pinFromHash(window.location.hash);
+    if (linkedPin) {
+      showFoundPin(linkedPin, map.getCanvas(), { updateHistory: false });
       return;
     }
     removePin({ updateHistory: false });
@@ -2732,7 +2743,7 @@ function startMap({
     pinMarker?.remove();
     pinMarker = undefined;
     pin = undefined;
-    if (updateHistory && pinHashCode(window.location.hash) !== undefined) {
+    if (updateHistory && pinFromHash(window.location.hash)) {
       history.pushState(null, '', closedUrl());
       lastHandledHash = window.location.hash;
     }
@@ -2751,7 +2762,7 @@ function startMap({
     const marker = new Marker({ color: '#c62828' }).setLngLat(next.point).addTo(map);
     const markerElement = marker.getElement();
     markerElement.setAttribute('role', 'button');
-    markerElement.setAttribute('aria-label', `Dropped pin, DIGIPIN ${formatDigipin(next.code)}`);
+    markerElement.setAttribute('aria-label', `${next.name ? `${next.name}, dropped` : 'Dropped'} pin, DIGIPIN ${formatDigipin(next.code)}`);
     markerElement.tabIndex = 0;
     const reopen = (event: Event) => {
       event.stopPropagation();
@@ -2779,7 +2790,11 @@ function startMap({
       lastHandledHash = window.location.hash;
     }
 
-    const content = pinCardContent(shown, places.features, createPinLinkControl(shown), () => removePin());
+    const content = pinCardContent(shown, places.features, createPinLinkControl(shown), {
+      onRename: (name) => dropPin(renamePin(shown, name), returnFocusTo, { updateHistory: false }),
+      onRemove: () => removePin(),
+      onResize: () => keepPopupClear(card),
+    });
 
     const card = new Popup({ offset: PIN_CARD_OFFSET, maxWidth: `${POPUP_WIDTH}px`, focusAfterOpen: false, closeOnClick: false })
       .setLngLat(shown.point)
@@ -2820,13 +2835,12 @@ function startMap({
   }
 
   /** Shows a pin from a link or a typed DIGIPIN, or says why it can't. */
-  function showPinFromCode(
-    code: string,
+  function showFoundPin(
+    found: PinLookup,
     returnFocusTo: HTMLElement,
     { updateHistory = true }: { updateHistory?: boolean } = {},
   ): void {
-    if (!noWebgl.hidden) return openFallbackPin(code, updateHistory);
-    const found = lookUpPin(code);
+    if (!noWebgl.hidden) return openFallbackPin(found, updateHistory);
     if ('error' in found) {
       cancelMove?.();
       closePopupWithoutHistory();
@@ -2901,8 +2915,8 @@ function startMap({
     if (next) dropPin(next, pinButton);
   });
 
-  const initialPinCode = pinHashCode(window.location.hash);
-  if (initialPinCode !== undefined) showPinFromCode(initialPinCode, map.getCanvas(), { updateHistory: false });
+  const initialPin = pinFromHash(window.location.hash);
+  if (initialPin) showFoundPin(initialPin, map.getCanvas(), { updateHistory: false });
 
   function popupContent(place: Place): { element: HTMLElement; cleanup?: () => void } {
     const { category, opening_hours, osm } = place.properties;
