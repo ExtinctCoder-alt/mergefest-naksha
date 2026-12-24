@@ -591,6 +591,7 @@ const savedContainer = document.querySelector<HTMLDivElement>('#saved-places')!;
 const fallbackPin = document.querySelector<HTMLDivElement>('#no-webgl-pin')!;
 let fallbackDroppedPin: DroppedPin | undefined;
 let fallbackListButtons: Array<{ place: Place; button: HTMLButtonElement }> = [];
+let activeFallbackList: { list: SharedList; note: HTMLParagraphElement; savedMessage?: string } | undefined;
 let fallbackHours: ReturnType<typeof appendHours>;
 // The place whose details are open in the list, so refreshFallbackEvents() can update them.
 let fallbackPlace: Place | undefined;
@@ -785,6 +786,7 @@ const filteredSelectionNote = document.createElement('p');
 filteredSelectionNote.hidden = true;
 let textLegend: ReturnType<typeof renderLegend> | undefined;
 let syncOverview: OverviewControls['select'] | undefined;
+let syncOverviewList: OverviewControls['highlight'] | undefined;
 let lastHandledHash = window.location.hash;
 
 function rememberPlace(place: Place): void {
@@ -984,6 +986,15 @@ function fallbackCloseButton(): HTMLButtonElement {
   return close;
 }
 
+function updateFallbackListNote(): void {
+  if (!activeFallbackList) return;
+  const { list, note, savedMessage } = activeFallbackList;
+  const found = list.placeIds.map((id) => findPlace(id)!);
+  const { shown } = splitByFilters(found, (place) => categoryFilters.isEnabled(place.properties.category));
+  const base = listNoteText(list, shown.length);
+  note.textContent = savedMessage ? `${base} · ${savedMessage}` : base;
+}
+
 /** Without the map, a shared list is a card with a button for each place. */
 function openFallbackList(list: SharedList): void {
   const title = document.createElement('h2');
@@ -991,7 +1002,8 @@ function openFallbackList(list: SharedList): void {
   title.textContent = list.name;
   const note = document.createElement('p');
   note.setAttribute('role', 'status');
-  note.textContent = listNoteText(list);
+  activeFallbackList = { list, note };
+  updateFallbackListNote();
   const items = document.createElement('ul');
   items.setAttribute('role', 'list');
   for (const id of list.placeIds) {
@@ -1007,7 +1019,10 @@ function openFallbackList(list: SharedList): void {
   }
   const close = fallbackCloseButton();
   const save = createSaveListButton(list, (message) => {
-    note.textContent = `${listNoteText(list)} · ${message}`;
+    if (activeFallbackList) {
+      activeFallbackList.savedMessage = message;
+      updateFallbackListNote();
+    }
     close.focus();
   });
   const print = list.placeIds.length ? createPrintListButton(list) : undefined;
@@ -1017,6 +1032,7 @@ function openFallbackList(list: SharedList): void {
   fallbackPin.append(title, note, items, actions);
   fallbackPin.hidden = false;
   noWebgl.scrollTop = 0;
+  syncOverviewList?.(list.placeIds);
   title.focus({ preventScroll: true });
 }
 
@@ -1028,6 +1044,8 @@ function clearFallbackPin(): void {
   }
   fallbackDroppedPin = undefined;
   fallbackListButtons = [];
+  activeFallbackList = undefined;
+  syncOverviewList?.(undefined);
   fallbackPin.hidden = true;
   fallbackPin.replaceChildren();
 }
@@ -1178,6 +1196,7 @@ let updateOverviewFilters: ((filters: CategoryFilters) => void) | undefined;
 
 function refreshTextDirectory(): void {
   updateOverviewFilters?.(categoryFilters);
+  updateFallbackListNote();
   const row = fallbackPlace && directoryRows.get(fallbackPlace.properties.id);
   syncTextDirectory(categoryFilters, directoryRows.values(), emptyDirectory, row && {
     row,
@@ -1319,6 +1338,8 @@ const openListPrint = setUpPrint(printButton, places.features, async (numbered, 
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
   let highlight: OverviewControls['select'] | undefined;
+  let overviewHighlight: OverviewControls['highlight'] | undefined;
+  let highlightedList: readonly string[] | undefined;
   let refreshOverviewLabels: OverviewControls['refreshLabels'] | undefined;
   let selection: OverviewSelection | undefined;
   const visited = new Map<string, MapResult>();
@@ -1328,6 +1349,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     searchClear.hidden = !next;
     highlight?.(next);
   };
+  syncOverviewList = placeIds => {
+    highlightedList = placeIds;
+    overviewHighlight?.(placeIds);
+  };
   onLanguageChange = () => {
     if (selection && 'properties' in selection) {
       searchInput.value = displayPlaceName(selection, currentLang);
@@ -1336,7 +1361,14 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
   };
   showTextView();
   setUpPlaceList(listButton, listDialog, places.features, namedLists, openFallbackPlace,
-    { available: () => false, show: () => {} },
+    {
+      available: () => overviewHighlight !== undefined,
+      show({ name, placeIds }) {
+        showActions(false);
+        rememberHash(formatListHash(name, placeIds));
+        syncFallbackFromLocation();
+      },
+    },
     (list, opener) => openListPrint(new Set(list.placeIds), opener),
     (p) => displayPlaceName(p, currentLang), undefined, myRooms);
   setUpPlaceSearch(
@@ -1393,6 +1425,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     .then(overview => {
       if (!overview) return;
       highlight = overview.select;
+      overviewHighlight = overview.highlight;
       refreshOverviewLabels = overview.refreshLabels;
       overview.refreshLabels();
       updateOverviewFilters = overview.filter;
@@ -1401,6 +1434,7 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
       overview.select(selection);
       renderRoads = overview.roads;
       refreshRoads();
+      if (highlightedList) overview.highlight(highlightedList);
       // Keep a visible card in view across rotation without losing the user's
       // place if they have already scrolled away to browse other rows.
       new ResizeObserver(() => {

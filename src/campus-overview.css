@@ -111,6 +111,10 @@
 [data-theme='dark'] .campus-buildings { fill: #586775; }
 [data-theme='dark'] .campus-overview circle { fill: var(--dot-dark); }
 
+.campus-overview circle.dimmed {
+  opacity: 0.22;
+}
+
 .campus-overview circle.selection-ring {
   fill: none;
   stroke: var(--ink);

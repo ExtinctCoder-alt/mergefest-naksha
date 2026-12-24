@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   activeOverviewSelection,
   nearestDot,
+  syncOverviewList,
   syncOverviewMarkers,
   type OverviewMarker,
 } from '../src/campus-projection.ts';
@@ -120,4 +121,60 @@ test('activeOverviewSelection hides the selection ring when the selected categor
   filters.toggle('bhawan');
   syncOverviewMarkers(markers, filters);
   assert.equal(activeOverviewSelection(bhawan), bhawan);
+});
+
+function classMarker(p: Place, x: number, y: number) {
+  const classes = new Set<string>();
+  return {
+    place: p,
+    dot: {
+      hidden: false,
+      style: { display: '' },
+      classList: {
+        toggle(token: string, force?: boolean) {
+          const next = force ?? !classes.has(token);
+          if (next) classes.add(token);
+          else classes.delete(token);
+          return next;
+        },
+        has: (token: string) => classes.has(token),
+      },
+    },
+    x,
+    y,
+    visible: true,
+  };
+}
+
+test('syncOverviewList highlights list members, dims others, respects filters, and clears cleanly', () => {
+  const filters = memoryFilters();
+  const lib = classMarker(place('central-library', 'academic', 77.895, 29.865), 100, 120);
+  const sbi = classMarker(place('sbi', 'services', 77.896, 29.865), 140, 130);
+  const food = classMarker(place('nescafe', 'food', 77.897, 29.866), 180, 140);
+  const markers = [lib, sbi, food];
+  const list = new Set(['central-library', 'sbi']);
+
+  const highlighted = syncOverviewList(markers, list);
+  assert.deepEqual(highlighted.map(m => m.place.properties.id), ['central-library', 'sbi']);
+  assert.equal(lib.dot.classList.has('list-member'), true);
+  assert.equal(lib.dot.classList.has('dimmed'), false);
+  assert.equal(sbi.dot.classList.has('list-member'), true);
+  assert.equal(sbi.dot.classList.has('dimmed'), false);
+  assert.equal(food.dot.classList.has('list-member'), false);
+  assert.equal(food.dot.classList.has('dimmed'), true);
+
+  // Disabling services hides sbi from returned visible members while keeping class state synced.
+  filters.toggle('services');
+  syncOverviewMarkers(markers, filters);
+  const filtered = syncOverviewList(markers, list);
+  assert.deepEqual(filtered.map(m => m.place.properties.id), ['central-library']);
+  assert.equal(sbi.dot.classList.has('list-member'), true);
+  assert.equal(sbi.dot.classList.has('dimmed'), false);
+
+  // Clearing list removes both classes from all markers.
+  assert.deepEqual(syncOverviewList(markers, undefined), []);
+  for (const m of markers) {
+    assert.equal(m.dot.classList.has('list-member'), false);
+    assert.equal(m.dot.classList.has('dimmed'), false);
+  }
 });

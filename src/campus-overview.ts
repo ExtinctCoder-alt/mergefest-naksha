@@ -6,6 +6,7 @@ import {
   nearestDot,
   overviewView,
   projectCampusPoint,
+  syncOverviewList,
   syncOverviewMarkers,
   type OverviewMarker,
 } from './campus-projection.ts';
@@ -15,7 +16,7 @@ import type { MappedBuilding } from './buildings.ts';
 import type { MapResult } from './map-search.ts';
 import type { RoadClosure } from './closures.ts';
 import { roadGeometry } from './closed-roads.ts';
-import { featureZoom, projectFeature } from './overview-feature.ts';
+import { featureZoom, pointsFrame, projectFeature, type OverviewFrame } from './overview-feature.ts';
 import type { Place } from './places.ts';
 import './campus-overview.css';
 
@@ -26,6 +27,7 @@ export type OverviewSelection = Place | MappedBuilding | MapResult | RoadClosure
 export interface OverviewControls {
   select: (selection?: OverviewSelection) => void;
   roads: (roads: RoadClosure[], selected?: RoadClosure) => void;
+  highlight: (placeIds?: readonly string[]) => void;
   filter: (filters: CategoryFilters) => void;
   refreshLabels: () => void;
 }
@@ -77,6 +79,8 @@ export async function mountOverview(
   const halo = document.createElementNS(ns, 'circle');
   halo.setAttribute('class', 'halo');
   let feature: ReturnType<typeof projectFeature> | undefined;
+  let frame: OverviewFrame | undefined;
+  let listIds: Set<string> | undefined;
   let autoFit = false;
   let selected: typeof dots[number] | undefined;
   let zoom = 1;
@@ -87,10 +91,10 @@ export async function mountOverview(
   const draw = () => {
     const { width, height } = svg.getBoundingClientRect();
     if (!width || !height) return;
-    if (autoFit && feature) {
-      zoom = featureZoom(feature, width, height);
-      centerX = feature.x;
-      centerY = feature.y;
+    if (autoFit && frame) {
+      zoom = featureZoom(frame, width, height);
+      centerX = frame.x;
+      centerY = frame.y;
     }
     const view = overviewView(width, height, zoom, centerX, centerY);
     if (view.scale !== scale) {
@@ -120,8 +124,14 @@ export async function mountOverview(
     }
   };
 
+  const renderList = () => {
+    const highlighted = syncOverviewList(dots, listIds);
+    for (const marker of highlighted) svg.append(marker.dot);
+    return highlighted;
+  };
+
   function focusSelection() {
-    const active = feature ?? activeOverviewSelection(selected);
+    const active = frame ?? activeOverviewSelection(selected);
     if (active) {
       centerX = active.x;
       centerY = active.y;
@@ -224,12 +234,15 @@ export async function mountOverview(
       selected = dots.find(marker => marker.place === selection);
       renderSelection();
       feature = undefined;
+      frame = undefined;
       autoFit = false;
       if (selection && 'line' in selection) {
         feature = projectFeature(roadGeometry(selection));
+        frame = feature;
         autoFit = true;
       } else if (selection && 'osm' in selection) {
         feature = projectFeature(selection.geometry);
+        frame = feature;
         autoFit = true;
         if (selection.geometry.type === 'Point') {
           for (const circle of [point, halo]) {
@@ -250,9 +263,27 @@ export async function mountOverview(
       if (zoom === 1) draw();
       else focusSelection();
     },
+    highlight(placeIds) {
+      listIds = placeIds?.length ? new Set(placeIds) : undefined;
+      const highlighted = renderList();
+      renderSelection();
+      if (listIds) {
+        frame = pointsFrame(highlighted);
+        autoFit = true;
+      } else if (!feature) {
+        frame = undefined;
+        autoFit = false;
+      }
+      draw();
+    },
     filter(filters: CategoryFilters) {
       syncOverviewMarkers(dots, filters);
+      const highlighted = renderList();
       renderSelection();
+      if (listIds) {
+        frame = pointsFrame(highlighted);
+        if (autoFit) draw();
+      }
     },
     refreshLabels() {
       for (const { place, title } of dotTitles) {
