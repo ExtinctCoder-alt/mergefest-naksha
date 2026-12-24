@@ -2133,6 +2133,35 @@ body {
   background: var(--hover);
 }
 
+.print-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.print-match-filters {
+  background: var(--surface);
+  color: var(--navy);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 12px;
+  min-height: 44px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.print-match-filters:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.print-match-filters:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .print-options {
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -2140,6 +2169,7 @@ body {
 }
 
 .print-options .legend-item,
+.print-toolbar label,
 #print-picker > label {
   font-weight: 600;
 }

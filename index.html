@@ -138,11 +138,14 @@
     </section>
     <dialog id="print-picker" aria-labelledby="print-heading">
       <h2 id="print-heading">Print campus map</h2>
-      <label><input type="checkbox" class="category-filter-checkbox" autofocus /> Select all</label>
+      <div class="print-toolbar">
+        <label><input type="checkbox" class="category-filter-checkbox" autofocus /> Select all</label>
+        <button type="button" class="print-match-filters" hidden>Match current filters</button>
+      </div>
       <div class="print-options"></div>
       <div class="print-actions">
         <output></output>
-        <button type="button">Cancel</button>
+        <button type="button" class="print-cancel">Cancel</button>
         <button type="button" class="print-confirm">Print</button>
       </div>
     </dialog>

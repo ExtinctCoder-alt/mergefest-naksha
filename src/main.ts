@@ -1266,6 +1266,18 @@ syncEventPreviewNote();
 window.addEventListener('popstate', syncEventDayFromLocation);
 
 let mapStarted = false;
+function getVisiblePrintPlaceIds(): ReadonlySet<string> | undefined {
+  const openIds = mapStarted && noWebgl.hidden
+    ? (openNowOnly ? new Set(openPlaceIds(effectiveTime())) : undefined)
+    : (chosenTime ? new Set(openPlaceIds(chosenTime)) : undefined);
+  const filtered = places.features.filter(
+    (place) => categoryFilters.isEnabled(place.properties.category)
+      && (!openIds || openIds.has(place.properties.id)),
+  );
+  if (filtered.length === places.features.length) return undefined;
+  return new Set(filtered.map((place) => place.properties.id));
+}
+
 const openListPrint = setUpPrint(printButton, places.features, async (numbered, box, showOutline) => {
   if (mapStarted && noWebgl.hidden) {
     const { drawWebglPrintMap } = await import('./print-map.ts');
@@ -1274,7 +1286,7 @@ const openListPrint = setUpPrint(printButton, places.features, async (numbered, 
   }
   const { drawOverviewPrintMap } = await import('./print-map-2d.ts');
   return drawOverviewPrintMap(numbered, box, mapRoot, showOutline);
-}, (p) => displayPlaceName(p, currentLang));
+}, (p) => displayPlaceName(p, currentLang), getVisiblePrintPlaceIds);
 
 if (!supportsWebGL2(() => document.createElement('canvas'))) {
   mapElement.hidden = true;
@@ -1782,7 +1794,22 @@ function startMap({
         focusWhenNoChips().focus();
       });
       searchNote.replaceChildren(span, clear);
-      const print = list && list.placeIds.length ? createPrintListButton(list) : undefined;
+      const print = list
+        ? (list.placeIds.length ? createPrintListButton(list) : undefined)
+        : (() => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'search-print-results';
+            button.textContent = 'Print results';
+            button.setAttribute('aria-haspopup', 'dialog');
+            button.setAttribute('aria-controls', 'print-picker');
+            button.hidden = shown.length === 0;
+            button.addEventListener('click', () => {
+              const { shown: visible } = splitByFilters(found, (place) => passesFilters(place, currentOpenIds()));
+              if (visible.length) openListPrint(new Set(visible.map((place) => place.properties.id)), button);
+            });
+            return button;
+          })();
       if (print) clear.before(print);
       const save = list && createSaveListButton(list, (message) => {
         const saved = document.createElement('span');
@@ -1792,8 +1819,10 @@ function startMap({
         positionBelowTitleCard();
       });
       if (save) clear.before(save);
-    } else if (label.textContent !== text) {
-      label.textContent = text;
+    } else {
+      if (label.textContent !== text) label.textContent = text;
+      const printResults = searchNote.querySelector<HTMLButtonElement>('.search-print-results');
+      if (printResults) printResults.hidden = shown.length === 0;
     }
   }
 

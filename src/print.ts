@@ -24,6 +24,7 @@ export function setUpPrint(
   places: Place[],
   drawMap: DrawPrintMap,
   placeLabel: (place: Place) => string = (place) => place.properties.name,
+  getFilteredIds?: () => ReadonlySet<string> | undefined,
 ): (ids: ReadonlySet<string>, opener?: HTMLElement) => void {
   let sheet = buildSheet(numberPlaces(places), placeLabel);
   document.body.append(sheet.element);
@@ -61,7 +62,7 @@ export function setUpPrint(
     }
   }
 
-  const openPicker = createPrintPicker(places, printPage, placeLabel);
+  const openPicker = createPrintPicker(places, printPage, placeLabel, getFilteredIds);
   function choosePlaces(opener?: HTMLElement, ids?: ReadonlySet<string>): void {
     if (busy) return;
     // Some browsers don't focus a button on click. The modal restores the
