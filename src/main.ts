@@ -33,6 +33,7 @@ import { closedText, isClosedAt, type Closure } from './closures.ts';
 import { syncTextDirectory, type DirectoryRow } from './text-directory.ts';
 import { locateErrorMessage, OFF_CAMPUS_MESSAGE } from './locate-messages.ts';
 import { eventList } from './event-list.ts';
+import { eventListText } from './events-today.ts';
 import { formatEventHash, resolveEventLink } from './event-link.ts';
 import { watchEvents } from './event-watch.ts';
 import { eventsToShow, formatDay, previewDayFrom, type CampusEvent } from './events.ts';
@@ -1110,7 +1111,7 @@ function syncEventPreviewNote(): void {
 function setUpEventLists(select: (place: Place, trigger: HTMLElement) => void): void {
   const setEventDay = setUpTodayList(
     todayButton, todayDialog, events, places.features, previewDay,
-    (place) => select(place, todayButton), undefined, chooseEventDay,
+    (place) => select(place, todayButton), eventListText(closures), chooseEventDay,
   );
   const setClosureDay = setUpTodayList(
     closedButton, closedDialog, closures, places.features, previewDay,
@@ -3016,7 +3017,7 @@ function placeEvents(place: Place): HTMLElement | undefined {
   if (!here) return undefined;
   const heading = selected ? 'Shared event' : previewDay ? formatDay(previewDay) : 'Today';
   const link = placeShareUrl(location, place.properties.id);
-  return eventList(here, heading, previewDay && !selected ? null : Date.now(), place.properties.name, link, selected !== undefined);
+  return eventList(here, heading, previewDay && !selected ? null : Date.now(), place.properties.name, link, selected !== undefined, closures);
 }
 
 /** Swaps a place's event list for an up-to-date one, so ended events go and "On now" moves on. */

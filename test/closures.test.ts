@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { checkClosures, closedHeading, closedNote, closureRows, isClosedAt, type Closure } from '../src/closures.ts';
-import { eventsOnDay, eventsToShow, groupByPlace, nextChange } from '../src/events.ts';
+import {
+  checkClosures,
+  closedDuring,
+  closedHeading,
+  closedNote,
+  closureRows,
+  isClosedAt,
+  venueClosedNote,
+  venueClosedWarnings,
+  type Closure,
+} from '../src/closures.ts';
+import { eventsOnDay, eventsToShow, groupByPlace, nextChange, type CampusEvent } from '../src/events.ts';
 import type { Place } from '../src/places.ts';
 
 const at = (iso: string) => Date.parse(iso);
@@ -115,4 +125,70 @@ test('a place is closed only while a closure is on, so not before it starts or a
   assert.equal(isClosedAt([gate, fest], at('2026-12-20T20:00+05:30')), true);
   assert.equal(isClosedAt([gate], at('2026-12-20T20:00+05:30')), false);
   assert.equal(isClosedAt([], at('2026-12-20T12:00+05:30')), false);
+});
+
+const time = (day: number, clock: string) => `2026-12-${day}T${clock}+05:30`;
+const workshop = (start: string, end: string): CampusEvent => ({ id: 'workshop', title: 'Made-up workshop', place: 'main-gate', start, end });
+const closed = (start: string, end: string, title = 'Repairs') => ({ ...gate, title, start, end });
+const afternoon = workshop(time(26, '15:00'), time(26, '18:00'));
+
+test('a closure that only touches an event, or is at another place, does not affect it', () => {
+  for (const closure of [
+    closed(time(26, '12:00'), time(26, '15:00')),
+    closed(time(26, '18:00'), time(26, '20:00')),
+    { ...closed(time(23, '08:00'), time(27, '20:00')), place: 'century-gate' },
+  ]) {
+    assert.deepEqual(closedDuring(afternoon, [closure]), []);
+    assert.equal(venueClosedNote(afternoon, [closure]), undefined);
+  }
+});
+
+test('the note says until when a venue is closed for the whole event', () => {
+  assert.equal(
+    venueClosedNote(afternoon, [closed(time(23, '08:00'), time(27, '20:00'))]),
+    'Venue closed until Sun, 27 Dec, 8:00 pm. Check with the organisers.',
+  );
+  assert.equal(venueClosedNote(afternoon, [closed(afternoon.start, afternoon.end)]), 'Venue closed until 6:00 pm. Check with the organisers.');
+});
+
+test('the note says which part of an event is affected', () => {
+  const note = (start: string, end: string) => venueClosedNote(afternoon, [closed(start, end)]);
+  assert.equal(note(time(26, '12:00'), time(26, '16:00')), 'Venue closed for part of this event: 3:00 pm – 4:00 pm. Check with the organisers.');
+  assert.equal(note(time(26, '17:30'), time(28, '16:00')), 'Venue closed for part of this event: 5:30 pm – 6:00 pm. Check with the organisers.');
+  assert.equal(note(time(26, '16:00'), time(26, '17:00')), 'Venue closed for part of this event: 4:00 pm – 5:00 pm. Check with the organisers.');
+});
+
+test('an event can overlap two closures', () => {
+  const morning = closed(time(26, '09:00'), time(26, '15:30'), 'Painting');
+  const evening = closed(time(26, '17:00'), time(26, '21:00'), 'Fumigation');
+  assert.equal(
+    venueClosedNote(afternoon, [evening, morning]),
+    'Venue closed for part of this event: 3:00 pm – 3:30 pm and 5:00 pm – 6:00 pm. Check with the organisers.',
+  );
+  // One that follows on, or is inside the other, leaves no gap.
+  const rest = closed(time(26, '15:30'), time(26, '21:00'), 'Fumigation');
+  const inside = closed(time(26, '10:00'), time(26, '11:00'), 'Drill');
+  assert.equal(venueClosedNote(afternoon, [rest, inside, morning]), 'Venue closed until 9:00 pm. Check with the organisers.');
+});
+
+test('events past midnight or over several days say which part', () => {
+  const night = workshop(time(26, '23:00'), time(27, '02:00'));
+  assert.equal(
+    venueClosedNote(night, [closed(time(27, '00:00'), time(27, '08:00'))]),
+    'Venue closed for part of this event: 12:00 am – 2:00 am. Check with the organisers.',
+  );
+  assert.equal(venueClosedNote(night, [closed(time(26, '20:00'), time(27, '08:00'))]), 'Venue closed until Sun, 27 Dec, 8:00 am. Check with the organisers.');
+  assert.equal(
+    venueClosedNote(workshop(time(25, '09:00'), time(28, '18:00')), [closed(time(26, '10:00'), time(26, '12:00'))]),
+    'Venue closed for part of this event: Sat, 26 Dec, 10:00 am – 12:00 pm. Check with the organisers.',
+  );
+});
+
+test('check-data names each event and the closures it clashes with', () => {
+  const morning = closed(time(26, '09:00'), time(26, '15:30'), 'Painting');
+  const before = closed(time(26, '07:00'), time(26, '09:00'), 'Drill');
+  assert.deepEqual(venueClosedWarnings([afternoon, workshop(time(28, '15:00'), time(28, '16:00'))], [before, morning]), [
+    'Event "Made-up workshop" (Sat, 26 Dec, 3:00 pm – 6:00 pm) is at main-gate during the closure "Painting" (Sat, 26 Dec, 9:00 am – 3:30 pm).',
+  ]);
+  assert.deepEqual(venueClosedWarnings([afternoon], []), []);
 });

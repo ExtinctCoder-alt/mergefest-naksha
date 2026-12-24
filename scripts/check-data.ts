@@ -4,7 +4,7 @@ import { indoorFiles } from './indoor.ts';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { checkClosures } from '../src/closures.ts';
+import { checkClosures, venueClosedWarnings, type Closure } from '../src/closures.ts';
 import { checkEvents, type CampusEvent } from '../src/events.ts';
 import { formatEvents } from './event-data.ts';
 import { checkHolidays } from '../src/holidays.ts';
@@ -110,6 +110,8 @@ const closuresPath = 'data/closures.json';
 const closures = parseJson(readFileSync(new URL(closuresPath, root), 'utf8'), closuresPath);
 reportErrors(closuresPath, checkClosures(closures, active));
 console.log(`data/closures.json is fine: ${(closures as unknown[]).length} closures.`);
+// Not an error, because the event may have moved or been cancelled.
+for (const warning of venueClosedWarnings(events as CampusEvent[], closures as Closure[])) console.warn(`Warning: ${warning}`);
 
 const holidaysPath = 'data/holidays.json';
 const holidays = parseJson(readFileSync(new URL(holidaysPath, root), 'utf8'), holidaysPath);

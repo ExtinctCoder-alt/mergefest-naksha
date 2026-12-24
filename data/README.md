@@ -94,6 +94,10 @@ A closed place gets a red ring on the map and a "Closed until ..." note in its p
 closure is listed under the "Closed" button until it ends. It works with `?date=` previews like
 events do. `npm run check-data` tells you if anything is wrong.
 
+An event at a closed place gets a note like "Venue closed until 8:00 pm. Check with the organisers."
+`npm run check-data` also prints a warning with the event and the closure. It still passes, as the
+event may have been moved or cancelled, so check with the organisers and update the event.
+
 ## Retiring a place id
 
 Keep the `id` when you change a place's name or coordinates. If you need to correct an id or remove a place, record the old id in [`retired-place-ids.json`](retired-place-ids.json) in the same pull request. Use a replacement id for a correction and a `reason` for a removal.

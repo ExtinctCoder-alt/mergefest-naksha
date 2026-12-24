@@ -1679,6 +1679,17 @@ body {
   cursor: pointer;
 }
 
+/* Also in the rows of the events list. */
+.event-venue-closed {
+  display: block;
+  grid-column: 1 / -1;
+  margin: 4px 0;
+  padding: 2px 8px;
+  border-left: 3px solid var(--closed);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .place-event-actions {
   display: flex;
   flex-wrap: wrap;

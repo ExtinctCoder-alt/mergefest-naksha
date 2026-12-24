@@ -570,6 +570,8 @@ for (const view of ['search', 'list']) {
 test('Open now adds newly open matches without retyping', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-21T09:59:50+05:30') });
   await page.reload();
+  // Until the map is there, the search box isn't listening.
+  await expect(page.locator('.maplibregl-canvas')).toBeVisible();
   await page.locator('#open-now-toggle').click();
   await page.locator('#place-search').fill('State Bank');
   const results = page.locator('#place-search-results');
@@ -646,6 +648,8 @@ test.describe('recent places', () => {
 test('Open now keeps dismissed search results closed across filter and timer updates', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-21T11:00:00+05:30') });
   await page.reload();
+  // Until the map is there, the search box isn't listening.
+  await expect(page.locator('.maplibregl-canvas')).toBeVisible();
   const input = page.locator('#place-search');
   const results = page.locator('#place-search-results');
   const toggle = page.locator('#open-now-toggle');
