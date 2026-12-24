@@ -119,6 +119,10 @@ class FakeNode {
   scrollTop = 0;
   removed = false;
   focused = false;
+  hidden = false;
+  readOnly = false;
+  value = '';
+  select(): void {}
 
   constructor(tag: string) {
     this.tag = tag;
@@ -147,6 +151,12 @@ class FakeNode {
     const list = this.listeners.get(type) ?? [];
     list.push(listener);
     this.listeners.set(type, list);
+  }
+
+  removeEventListener(type: string, listener: () => void): void {
+    const list = this.listeners.get(type);
+    if (!list) return;
+    this.listeners.set(type, list.filter(item => item !== listener));
   }
 
   click(): void {
@@ -281,6 +291,127 @@ test('showRoom shows an unavailable message when the building file fails to load
       assert.ok(dialog.all().some(n => n.tag === 'section' && n.textContent.includes('Room directions unavailable')));
       dialog.querySelectorAll('button').find(b => b.textContent === 'Close')!.click();
       assert.equal(trigger.focused, true);
+    },
+  );
+});
+
+function withFakeBrowserEnv(run: (copied: string[]) => Promise<void>) {
+  const origWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const origNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const copied: string[] = [];
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      matchMedia: () => ({ matches: false }),
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+    },
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      clipboard: {
+        writeText: async (text: string) => { copied.push(text); },
+      },
+    },
+  });
+  return run(copied).finally(() => {
+    if (origWindow) Object.defineProperty(globalThis, 'window', origWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (origNavigator) Object.defineProperty(globalThis, 'navigator', origNavigator);
+    else Reflect.deleteProperty(globalThis, 'navigator');
+  });
+}
+
+test('showRoom shows Share room for selected rooms, fires onSelect/onClose, and supports handle.select', async () => {
+  const selected: (string | undefined)[] = [];
+  let closed = 0;
+  let ready: { select(roomId: string): boolean } | undefined;
+  await withFakeBrowserEnv(async (copied) => {
+    await withFakeDom(
+      async () => ({ ok: true, json: async () => fixture }),
+      async (body) => {
+        const trigger = new FakeNode('button');
+        await showRoom(
+          { building: 'sample-hall', name: 'Sample Hall' },
+          new URL('https://example.test/indoor/'),
+          trigger as unknown as HTMLElement,
+          {
+            shareUrl: (roomId) => `https://example.test/#room=sample-hall/${roomId}`,
+            onSelect: (roomId) => { selected.push(roomId); },
+            onClose: () => { closed += 1; },
+            onReady: (handle) => { ready = handle; },
+          },
+        );
+        const dialog = body.children[0]!;
+        const buttons = () => dialog.querySelectorAll('button');
+        assert.equal(buttons().some(b => b.textContent === 'Share room'), false);
+
+        buttons().find(b => b.textContent === 'G01')!.click();
+        assert.deepEqual(selected, ['a']);
+        const share = buttons().find(b => b.textContent === 'Share room')!;
+        share.click();
+        await Promise.resolve();
+        assert.deepEqual(copied, ['https://example.test/#room=sample-hall/a']);
+
+        assert.equal(ready?.select('b'), true);
+        assert.equal(dialog.all().find(n => n.tag === 'h3')!.textContent, '101 · First floor');
+        assert.equal(ready?.select('missing'), false);
+
+        buttons().find(b => b.textContent === 'Ground floor')!.click();
+        assert.deepEqual(selected, ['a', undefined]);
+
+        buttons().find(b => b.textContent === 'Close')!.click();
+        assert.equal(closed, 1);
+        assert.equal(trigger.focused, true);
+      },
+    );
+  });
+});
+
+test('showRoom keeps browsing available for an unknown room id', async () => {
+  await withFakeDom(
+    async () => ({ ok: true, json: async () => fixture }),
+    async (body) => {
+      const trigger = new FakeNode('button');
+      await showRoom(
+        { building: 'sample-hall', name: 'Sample Hall', id: 'nope' },
+        new URL('https://example.test/indoor/'),
+        trigger as unknown as HTMLElement,
+      );
+      const dialog = body.children[0]!;
+      assert.ok(dialog.all().some(n => n.tag === 'p' && n.textContent.includes('Room "nope" was not found')));
+      assert.equal(dialog.all().find(n => n.tag === 'h3')!.textContent, 'Ground floor');
+      dialog.querySelectorAll('button').find(b => b.textContent === 'G01')!.click();
+      assert.equal(dialog.all().find(n => n.tag === 'h3')!.textContent, 'G01 · Ground floor');
+    },
+  );
+});
+
+test('showRoom aborts a slow layout load without calling onClose or restoring focus', async () => {
+  let resolveFetch!: (value: { ok: boolean; json: () => Promise<unknown> }) => void;
+  let closed = 0;
+  const controller = new AbortController();
+  await withFakeDom(
+    () => new Promise(resolve => { resolveFetch = resolve; }),
+    async (body) => {
+      const trigger = new FakeNode('button');
+      const task = showRoom(
+        { building: 'sample-hall', name: 'Sample Hall', id: 'b' },
+        new URL('https://example.test/indoor/'),
+        trigger as unknown as HTMLElement,
+        {
+          signal: controller.signal,
+          onClose: () => { closed += 1; },
+        },
+      );
+      const dialog = body.children[0]!;
+      controller.abort();
+      resolveFetch({ ok: true, json: async () => fixture });
+      await task;
+      assert.equal(dialog.removed, true);
+      assert.equal(closed, 0);
+      assert.equal(trigger.focused, false);
     },
   );
 });

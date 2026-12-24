@@ -31,6 +31,9 @@
 }
 .room-panel button:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }
 .room-panel button[aria-pressed=true] { color: var(--surface); background: var(--ink); }
+.room-panel .place-share { align-items: center; flex-wrap: wrap; margin: .5rem 0; }
+.room-panel .place-share-manual { width: 100%; font: inherit; }
+.room-panel .room-not-found { color: var(--muted); }
 .room-panel svg { width: 100%; display: block; }
 .room-panel polyline { fill: none; stroke: var(--ink); stroke-width: .5; }
 .room-panel .corridor { stroke: var(--line); stroke-width: 4; }

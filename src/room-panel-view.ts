@@ -1,9 +1,18 @@
 import type { Indoor, Point } from './rooms.ts';
+import { createLinkControl } from './share-place.ts';
 
 export interface RoomPanelTarget {
   building: string;
   name: string;
   id?: string;
+}
+
+export interface RoomPanelOptions {
+  shareUrl?: (roomId: string) => string;
+  onSelect?: (roomId: string | undefined) => void;
+  onClose?: () => void;
+  onReady?: (handle: { select(roomId: string): boolean }) => void;
+  signal?: AbortSignal;
 }
 
 function button(label: string, action: () => void) {
@@ -58,7 +67,8 @@ function diagram(data: Indoor, floorId: string, selected: string) {
   return svg;
 }
 
-export async function showRoom(match: RoomPanelTarget, root: URL, trigger: HTMLElement) {
+export async function showRoom(match: RoomPanelTarget, root: URL, trigger: HTMLElement, options: RoomPanelOptions = {}) {
+  if (options.signal?.aborted) return;
   const panel = document.createElement('dialog');
   panel.className = 'room-panel';
   panel.setAttribute('aria-label', match.name);
@@ -72,22 +82,35 @@ export async function showRoom(match: RoomPanelTarget, root: URL, trigger: HTMLE
   body.textContent = 'Loading directions…';
   panel.append(header, body);
   document.body.append(panel);
+  let notifyClose = true;
+  let restoreFocus = true;
+  const onAbort = () => {
+    notifyClose = false;
+    restoreFocus = false;
+    if (panel.open) panel.close();
+  };
+  options.signal?.addEventListener('abort', onAbort, { once: true });
   panel.addEventListener('close', () => {
+    options.signal?.removeEventListener('abort', onAbort);
     panel.remove();
-    trigger.focus();
+    if (restoreFocus) trigger.focus();
+    if (notifyClose) options.onClose?.();
   }, { once: true });
   panel.showModal();
   try {
-    const response = await fetch(new URL(match.building + '.json', root));
+    const layoutUrl = new URL(match.building + '.json', root);
+    const response = options.signal ? await fetch(layoutUrl, { signal: options.signal }) : await fetch(layoutUrl);
     if (!response.ok) throw new Error();
     const data: Indoor = await response.json();
-    if (!panel.open) return;
+    if (!panel.open || options.signal?.aborted) return;
     const target = match.id === undefined ? undefined : data.rooms.find(room => room.id === match.id);
-    if (match.id !== undefined && !target) throw new Error();
+    const missingNotice = match.id !== undefined && !target
+      ? `Room "${match.id}" was not found in ${match.name}. Choose a room below or close this panel.`
+      : undefined;
     const initialFloor = target?.floor ?? Object.keys(data.floors)[0];
     if (!initialFloor) throw new Error();
 
-    function render(id: string, selected?: string) {
+    function render(id: string, selected?: string, notice?: string) {
       const floor = data.floors[id]!;
       for (const control of tabs.querySelectorAll('button')) {
         control.setAttribute('aria-pressed', String(control.dataset.floor === id));
@@ -102,11 +125,29 @@ export async function showRoom(match: RoomPanelTarget, root: URL, trigger: HTMLE
         ...floor.facilities.map(f => f.label),
         ...(floor.absent ?? []).map(kind => `No ${kind} on this floor`),
       ].join(' · ');
-      body.replaceChildren(heading, directions, facilities);
+      const items: (Node | string)[] = [heading];
+      if (notice) {
+        const alert = document.createElement('p');
+        alert.className = 'room-not-found';
+        alert.textContent = notice;
+        items.push(alert);
+      }
+      items.push(directions);
+      if (room && options.shareUrl) {
+        items.push(createLinkControl({
+          buttonText: 'Share room',
+          buttonLabel: `Share a link to ${room.label} in ${match.name}`,
+          title: `${room.label}, ${match.name}`,
+          url: () => options.shareUrl!(room.id),
+        }));
+      }
+      items.push(facilities);
+      body.replaceChildren(...items);
       const choices = document.createElement('div');
       for (const r of data.rooms.filter(r => r.floor === id)) {
         const control = button(r.label, () => {
           render(id, r.id);
+          options.onSelect?.(r.id);
           body.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus({ preventScroll: true });
         });
         control.setAttribute('aria-pressed', String(r.id === selected));
@@ -124,12 +165,25 @@ export async function showRoom(match: RoomPanelTarget, root: URL, trigger: HTMLE
       panel.scrollTop = 0;
     }
     for (const [id, floor] of Object.entries(data.floors)) {
-      const control = button(floor.label, () => render(id, target?.floor === id ? target.id : undefined));
+      const control = button(floor.label, () => {
+        const next = target?.floor === id ? target.id : undefined;
+        render(id, next);
+        options.onSelect?.(next);
+      });
       control.dataset.floor = id;
       tabs.append(control);
     }
-    render(initialFloor, target?.id);
+    render(initialFloor, target?.id, missingNotice);
+    options.onReady?.({
+      select(roomId) {
+        const found = data.rooms.find(r => r.id === roomId);
+        if (!found || !panel.open) return false;
+        render(found.floor, found.id);
+        return true;
+      },
+    });
   } catch {
+    if (!panel.open || options.signal?.aborted) return;
     body.textContent = 'Room directions unavailable. Please close this panel and try again.';
   }
 }

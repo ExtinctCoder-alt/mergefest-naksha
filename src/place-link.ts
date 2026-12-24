@@ -1,5 +1,6 @@
 import { EVENT_HASH_PREFIX } from './event-link.ts';
 import { LIST_HASH_PREFIX } from './list-link.ts';
+import { ROOM_HASH_PREFIX } from './room-link.ts';
 import type { Place } from './places.ts';
 
 const BUILDING_PREFIX = 'building/';
@@ -48,7 +49,7 @@ export function parsePlaceId(hash: string): string | undefined {
   const raw = hash.startsWith('#') ? hash.slice(1) : hash;
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
-  if (['pin=', EVENT_HASH_PREFIX, LIST_HASH_PREFIX, BUILDING_PREFIX].some((prefix) => trimmed.startsWith(prefix))) return undefined;
+  if (['pin=', EVENT_HASH_PREFIX, LIST_HASH_PREFIX, ROOM_HASH_PREFIX, BUILDING_PREFIX].some((prefix) => trimmed.startsWith(prefix))) return undefined;
 
   try {
     const decoded = decodeURIComponent(trimmed).trim();
@@ -67,7 +68,7 @@ export function parsePlacePath(pathname: string): string | undefined {
 
 /** Hash selection wins when present; clearing it on a place page returns to that page's place. */
 export function selectedPlaceId(pathname: string, hash: string): string | undefined {
-  if (hash.startsWith('#pin=') || hash.startsWith(`#${LIST_HASH_PREFIX}`) || hash.startsWith(`#${BUILDING_PREFIX}`)) return undefined;
+  if (hash.startsWith('#pin=') || hash.startsWith(`#${LIST_HASH_PREFIX}`) || hash.startsWith(`#${ROOM_HASH_PREFIX}`) || hash.startsWith(`#${BUILDING_PREFIX}`)) return undefined;
   return parsePlaceId(hash) ?? parsePlacePath(pathname);
 }
 

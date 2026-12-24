@@ -56,6 +56,7 @@ import type { Photo } from './photos.ts';
 import { resolvePlaceId } from './place-ids.ts';
 import { formatListHash, listLinkProblem, listNoteText, resolveListLink, type SharedList } from './list-link.ts';
 import { buildingHash, clearedPlaceUrl, formatPlaceHash, placeShareUrl, resolveBuildingLink, resolveSavedSelection, savedBuildingId, selectedPlaceId } from './place-link.ts';
+import { formatRoomHash, resolveRoomLink, roomShareUrl } from './room-link.ts';
 import { setUpListPicker } from './named-lists.ts';
 import { setUpPlaceList, showPlaceChoices } from './place-list.ts';
 import { findNearestDot, type DotCandidate } from './place-hit-testing.ts';
@@ -247,6 +248,8 @@ function placeFromLocation(): { place: Place | undefined; building?: string; not
     const place = findPlace(eventLink.event?.place);
     return place ? { place } : { place, notice: 'This event could not be found. It may have been removed.' };
   }
+  const roomLink = resolveRoomLink(hash, resolveSavedId);
+  if (roomLink) return { place: undefined, notice: roomLink.notice };
   const id = selectedPlaceId(window.location.pathname, hash);
   const place = findPlace(id);
   return !place && id !== undefined ? { place, notice: `Place not found: "${id}"` } : { place };
@@ -284,6 +287,7 @@ function createPrintListButton(list: Pick<SharedList, 'name' | 'placeIds'>): HTM
 }
 
 const { place: initialPlace, building: initialBuilding, notice: initialNotice } = placeFromLocation();
+const initialRoomPlace = initialPlace ? undefined : findPlace(resolveRoomLink(window.location.hash, resolveSavedId)?.room?.building);
 // Set only while a place page's preview picture is taken.
 const previewPlaceId = initialPlace && new URLSearchParams(window.location.search).get('preview-place') === initialPlace.properties.id
   ? initialPlace.properties.id
@@ -310,23 +314,89 @@ function loadRooms(): Promise<RoomMatch[]> {
   return roomsPromise;
 }
 
+interface ActiveRoomPanel {
+  building: string;
+  abort: AbortController;
+  returnUrl: string;
+  select?: (roomId: string) => boolean;
+}
+
+let activeRoom: ActiveRoomPanel | undefined;
+
+function closeActiveRoom(): void {
+  const current = activeRoom;
+  activeRoom = undefined;
+  current?.abort.abort();
+}
+
+function openRoomPanel(
+  target: { building: string; name: string; id?: string },
+  trigger: HTMLElement,
+  { updateHistory = true }: { updateHistory?: boolean } = {},
+): void {
+  if (activeRoom && activeRoom.building === target.building && target.id !== undefined && activeRoom.select?.(target.id)) {
+    if (updateHistory) rememberHash(formatRoomHash(target.building, target.id));
+    return;
+  }
+  const returnUrl = activeRoom
+    ? activeRoom.returnUrl
+    : resolveRoomLink(window.location.hash, resolveSavedId)
+      ? clearedPlaceUrl(window.location)
+      : `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  closeActiveRoom();
+  const abort = new AbortController();
+  const session: ActiveRoomPanel = { building: target.building, abort, returnUrl };
+  activeRoom = session;
+  if (updateHistory && target.id !== undefined) rememberHash(formatRoomHash(target.building, target.id));
+  void import('./room-panel.ts')
+    .then(({ showRoom }) => {
+      if (activeRoom !== session || abort.signal.aborted) return;
+      return showRoom(target, indoorRoot, trigger, {
+        signal: abort.signal,
+        shareUrl: (roomId) => roomShareUrl(window.location, target.building, roomId),
+        onReady: (handle) => {
+          if (activeRoom === session) session.select = handle.select;
+        },
+        onSelect: (roomId) => {
+          if (activeRoom !== session) return;
+          if (roomId !== undefined) rememberHash(formatRoomHash(target.building, roomId));
+          else if (resolveRoomLink(window.location.hash, resolveSavedId)) rememberUrl(session.returnUrl);
+        },
+        onClose: () => {
+          if (activeRoom !== session) return;
+          activeRoom = undefined;
+          if (resolveRoomLink(window.location.hash, resolveSavedId)) rememberUrl(session.returnUrl);
+        },
+      });
+    })
+    .catch(() => {
+      if (activeRoom !== session || abort.signal.aborted) return;
+      activeRoom = undefined;
+      searchStatus.textContent = 'Room directions unavailable. Please try again.';
+    });
+}
+
+function openLinkedRoom(hash: string, trigger: HTMLElement): boolean {
+  const link = resolveRoomLink(hash, resolveSavedId);
+  if (!link?.room) return false;
+  const place = findPlace(link.room.building);
+  if (!place) return false;
+  openRoomPanel(
+    { building: place.properties.id, name: displayPlaceName(place, currentLang), id: link.room.roomId },
+    trigger,
+    { updateHistory: false },
+  );
+  return true;
+}
+
 function openRoom(room: RoomMatch): void {
   showActions(false);
-  clearFallbackPlace();
-  clearFallbackPin();
-  void import('./room-panel.ts').then(({ showRoom }) => showRoom(room, indoorRoot, searchInput))
-    .catch(() => { searchStatus.textContent = 'Room directions unavailable. Please try again.'; });
+  openRoomPanel(room, searchInput, { updateHistory: true });
 }
 
 function openBuildingRooms(place: Place, trigger: HTMLButtonElement): void {
   showActions(false);
-  void import('./room-panel.ts')
-    .then(({ showRoom }) => showRoom(
-      { building: place.properties.id, name: displayPlaceName(place, currentLang) },
-      indoorRoot,
-      trigger,
-    ))
-    .catch(() => {});
+  openRoomPanel({ building: place.properties.id, name: displayPlaceName(place, currentLang) }, trigger, { updateHistory: true });
 }
 
 function attachRoomsAction(actions: HTMLElement, place: Place, isActive: () => boolean): void {
@@ -615,6 +685,14 @@ function rememberPlace(place: Place): void {
 function rememberHash(nextHash: string): void {
   if (window.location.hash !== nextHash) {
     history.pushState(null, '', nextHash);
+    lastHandledHash = window.location.hash;
+  }
+}
+
+function rememberUrl(nextUrl: string): void {
+  const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (currentUrl !== nextUrl) {
+    history.pushState(null, '', nextUrl);
     lastHandledHash = window.location.hash;
   }
 }
@@ -968,6 +1046,11 @@ function refreshTextDirectory(): void {
 }
 
 function syncFallbackFromLocation(): void {
+  if (openLinkedRoom(window.location.hash, searchInput)) {
+    hidePlaceNotFound();
+    return;
+  }
+  closeActiveRoom();
   const pinCode = pinHashCode(window.location.hash);
   if (pinCode !== undefined) return openFallbackPin(pinCode, false);
   clearFallbackPin();
@@ -1155,7 +1238,10 @@ if (!supportsWebGL2(() => document.createElement('canvas'))) {
     const current = selection && 'kind' in selection ? selection : undefined;
     if (location.hash === lastHandledHash && feature === current) return;
     lastHandledHash = window.location.hash;
-    if (feature) return openFallbackFeature(feature);
+    if (feature) {
+      closeActiveRoom();
+      return openFallbackFeature(feature);
+    }
     syncFallbackFromLocation();
   };
   window.addEventListener('popstate', onLocationChange);
@@ -1193,8 +1279,8 @@ function startMap({
   const map = new MapLibreMap({
     container: 'map',
     style: FALLBACK_STYLE,
-    center: initialPlace ? initialPlace.geometry.coordinates : savedView?.center ?? CAMPUS_CENTER,
-    zoom: initialPlace ? 17 : savedView?.zoom ?? 15.5,
+    center: (initialPlace ?? initialRoomPlace) ? (initialPlace ?? initialRoomPlace)!.geometry.coordinates : savedView?.center ?? CAMPUS_CENTER,
+    zoom: (initialPlace ?? initialRoomPlace) ? 17 : savedView?.zoom ?? 15.5,
     bearing: savedView?.bearing ?? 0,
     minZoom: 14,
     // At higher pitches MapLibre can show the horizon and its sky.
@@ -2579,6 +2665,11 @@ function startMap({
 
   /** Shows the selection in the address and clears the previous selection. */
   function showLocation(returnFocusTo: HTMLElement = map.getCanvas()): void {
+    if (openLinkedRoom(window.location.hash, returnFocusTo)) {
+      hidePlaceNotFound();
+      return;
+    }
+    closeActiveRoom();
     const pinCode = pinHashCode(window.location.hash);
     if (pinCode !== undefined) {
       showPinFromCode(pinCode, map.getCanvas(), { updateHistory: false });
@@ -2866,6 +2957,7 @@ function startMap({
 
   // Follow a link or Back pressed while MapLibre was still downloading. Does nothing if the address is the same.
   if (initialBuilding && location.hash === lastHandledHash) showLocation();
+  else if (initialRoomPlace && location.hash === lastHandledHash) openLinkedRoom(window.location.hash, map.getCanvas());
   else syncFromLocation();
 }
 
