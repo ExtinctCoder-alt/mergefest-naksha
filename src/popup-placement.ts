@@ -71,16 +71,26 @@ export function fullPopupShift(box: ScreenRect, covers: readonly ScreenRect[], v
     ?? nearestClearShift(boxes, covers, viewport, 0);
 }
 
-/** The shortest clear move, prioritising the name and close button on cramped screens. */
+/**
+ * The shortest clear move. When the popup can't clear every overlay, it stays
+ * whole on screen and clear of `mustClear`, which lists the covers to avoid from
+ * most to least. Only if that fails too does it settle for the name and close button.
+ */
 export function popupShift(
   box: ScreenRect,
   essential: ScreenRect,
   covers: readonly ScreenRect[],
   viewport: Viewport,
   gap = 8,
+  mustClear: readonly (readonly ScreenRect[])[] = [],
 ): Shift | undefined {
-  return fullPopupShift(box, covers, viewport, gap)
-    ?? nearestClearShift([essential], covers, viewport, gap)
+  const full = fullPopupShift(box, covers, viewport, gap);
+  if (full) return full;
+  for (const fewer of mustClear) {
+    const whole = fullPopupShift(box, fewer, viewport, gap);
+    if (whole) return whole;
+  }
+  return nearestClearShift([essential], covers, viewport, gap)
     ?? nearestClearShift([essential], covers, viewport, 1)
     ?? nearestClearShift([essential], covers, viewport, 0);
 }

@@ -2438,6 +2438,12 @@ function startMap({
 
   const GAP = 8;
 
+  /** What a popup that can't clear everything still has to stay clear of. The small map controls may overlap it. */
+  function wholeOnScreenCovers(): DOMRect[][] {
+    const card = mapTools.getBoundingClientRect();
+    return [[card, legend.getBoundingClientRect()], [card]].map((covers) => covers.filter((c) => c.width && c.height));
+  }
+
   /** How far the popup must move to be on screen and clear of the map overlays. */
   function measurePopupShift(popup: Popup, fullOnly = false): [number, number] | undefined {
     const element = popup.getElement();
@@ -2461,7 +2467,7 @@ function startMap({
     }
     return fullOnly
       ? fullPopupShift(box, covers, { width, height }, GAP)
-      : popupShift(box, essential, covers, { width, height }, GAP);
+      : popupShift(box, essential, covers, { width, height }, GAP, wholeOnScreenCovers());
   }
 
   /** Moves the map just enough to show the whole popup. */
@@ -2496,7 +2502,11 @@ function startMap({
       // On landscape phones, compact tools sit to the left of the popup rather than above it.
       // The 12 px is the popup's tip.
       const landscapePhone = window.matchMedia('(max-width: 800px) and (max-height: 500px) and (orientation: landscape)').matches;
-      const clearance = landscapePhone ? 56 : top;
+      // In portrait, stay below the closed Categories card too, or it covers the close button.
+      // An open one is too tall to make room for.
+      const categories = legend.getBoundingClientRect().bottom;
+      const belowCategories = categories < map.getContainer().clientHeight / 3 ? Math.ceil(categories) + GAP : top;
+      const clearance = landscapePhone ? 56 : Math.max(top, belowCategories);
       const room = map.getContainer().clientHeight - clearance - GAP - 12;
       content.style.maxHeight = `${Math.max(room, 100)}px`;
       shift = fit();

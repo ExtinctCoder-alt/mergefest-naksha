@@ -955,3 +955,23 @@ test('wheel scrolling inside a tall popup scrolls to the bottom without zooming 
   const landscapeCloseBox = (await closeButton.boundingBox())!;
   expect(landscapeCloseBox.y).toBeGreaterThanOrEqual(landscapeBox.y - 1);
 });
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, { width: 740, height: 360 }]) {
+  test.describe(`popup on a ${viewport.width}x${viewport.height} phone`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    for (const id of ['central-library', 'govind-bhawan', 'convocation-hall', 'main-building']) {
+      test(`${id} opens with its whole popup on screen`, async ({ page }) => {
+        await page.goto(`/#${id}`);
+        const content = page.locator('.maplibregl-popup-content');
+        await expect(content).toBeVisible();
+        await expect.poll(() => content.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth;
+        })).toBe(true);
+        // Nothing may sit on top of the close button.
+        await page.locator('.maplibregl-popup-close-button').click({ trial: true });
+      });
+    }
+  });
+}
