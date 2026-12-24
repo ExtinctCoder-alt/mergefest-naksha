@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import jsQRModule from 'jsqr';
+import { displayPlaceName } from '../src/i18n.ts';
 import { parsePlaceId, placeShareUrl } from '../src/place-link.ts';
 import type { PlaceCollection } from '../src/places.ts';
 import {
-  A4, CARD, CARDS_PER_PAGE, cardPosition, cardUrl, fitLink, fitName, LIVE_SITE, PAGE_MARGIN, paintQr,
-  type FittedText, type TextBox,
+  A4, bulkDownloadState, CARD, CARDS_PER_PAGE, cardPosition, cardUrl, filterCardPlaces, fitLink, fitName, LIVE_SITE,
+  PAGE_MARGIN, paintQr, type FittedText, type TextBox,
 } from '../src/qr-card.ts';
 
 // jsqr is a CommonJS package, so Node and TypeScript disagree on where its function is.
@@ -120,4 +121,71 @@ test('cards fill A4 pages without overlapping or leaving the margins', () => {
   }
   assert.equal(spots.size, CARDS_PER_PAGE);
   assert.deepEqual(cardPosition(CARDS_PER_PAGE), { ...cardPosition(0), page: 1 });
+});
+
+test('Hindi display names fit without overflow, missing name_hi falls back to English, and QR URL is unchanged', () => {
+  const withHindi = places.filter((place) => place.properties.name_hi);
+  const withoutHindi = places.filter((place) => !place.properties.name_hi);
+  assert.ok(withHindi.length > 0);
+  assert.ok(withoutHindi.length > 0);
+  for (const place of withHindi) {
+    const label = displayPlaceName(place, 'hi');
+    assert.equal(label, place.properties.name_hi);
+    const fitted = fitName(label, measure);
+    assertFits(fitted, CARD.name);
+    assert.equal(fitted.lines.join(' '), label);
+    assert.equal(cardUrl(place.properties.id), `https://imgiitroorkee.github.io/mergefest-naksha/#${place.properties.id}`);
+  }
+  for (const place of withoutHindi) {
+    assert.equal(displayPlaceName(place, 'hi'), place.properties.name);
+  }
+});
+
+test('filterCardPlaces filters by category, search query (including Hindi), both, and preserves order', () => {
+  assert.deepEqual(
+    filterCardPlaces(places, '', '').map((place) => place.properties.id),
+    places.map((place) => place.properties.id),
+  );
+
+  const bhawans = filterCardPlaces(places, '', 'bhawan');
+  assert.ok(bhawans.length > 0);
+  assert.ok(bhawans.every((place) => place.properties.category === 'bhawan'));
+
+  const libraryByHindi = filterCardPlaces(places, 'पुस्तकालय', 'academic');
+  assert.ok(libraryByHindi.some((place) => place.properties.id === 'central-library'));
+  assert.ok(libraryByHindi.every((place) => place.properties.category === 'academic'));
+
+  const mismatchedCategory = filterCardPlaces(places, 'पुस्तकालय', 'bhawan');
+  assert.deepEqual(mismatchedCategory, []);
+
+  const searchOnly = filterCardPlaces(places, 'central library');
+  assert.ok(searchOnly.some((place) => place.properties.id === 'central-library'));
+  assert.deepEqual(filterCardPlaces(places, 'zzzz-no-such-place'), []);
+});
+
+test('bulkDownloadState updates labels, page counts, and disabled state', () => {
+  assert.deepEqual(bulkDownloadState(0, 58), {
+    disabled: true,
+    pages: 0,
+    pdfLabel: '0 matching as PDF',
+    pngLabel: '0 matching as PNG (zip)',
+  });
+  assert.deepEqual(bulkDownloadState(1, 58), {
+    disabled: false,
+    pages: 1,
+    pdfLabel: '1 matching as PDF (1 A4 page)',
+    pngLabel: '1 matching as PNG (zip)',
+  });
+  assert.deepEqual(bulkDownloadState(13, 58), {
+    disabled: false,
+    pages: 2,
+    pdfLabel: '13 matching as PDF (2 A4 pages)',
+    pngLabel: '13 matching as PNG (zip)',
+  });
+  assert.deepEqual(bulkDownloadState(58, 58), {
+    disabled: false,
+    pages: 5,
+    pdfLabel: 'All 58 as PDF (5 A4 pages)',
+    pngLabel: 'All 58 as PNG (zip)',
+  });
 });

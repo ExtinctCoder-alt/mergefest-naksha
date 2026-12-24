@@ -15,8 +15,24 @@ const MAP_ICON = [
   'M13 12.5c2.4-2.7 3.6-4.6 3.6-6.2a3.6 3.6 0 0 0-7.2 0c0 1.6 1.2 3.5 3.6 6.2z',
 ];
 
+/** Waits for the Devanagari font to load before drawing Hindi cards, avoiding a fallback flash. */
+let devanagariFontReady: Promise<void> | undefined;
+
+export function waitForDevanagariFont(): Promise<void> {
+  if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
+  devanagariFontReady ??= Promise.allSettled([
+    document.fonts.load('700 16px "Noto Sans Devanagari"', 'नक्शा'),
+    document.fonts.ready,
+  ]).then(() => undefined);
+  return devanagariFontReady;
+}
+
 /** Draws one card. Everything is black on white, so it prints the same on any printer. */
-export function drawCard(place: Place, scale: number): HTMLCanvasElement {
+export function drawCard(
+  place: Place,
+  scale: number,
+  getPlaceName: (place: Place) => string = (p) => p.properties.name,
+): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = CARD.width * scale;
   canvas.height = CARD.height * scale;
@@ -31,7 +47,7 @@ export function drawCard(place: Place, scale: number): HTMLCanvasElement {
   const url = cardUrl(place.properties.id);
   const { qr, name, link } = CARD;
   paintQr(url, qr.x * scale, qr.y * scale, qr.size * scale, (x, y, w, h) => context.fillRect(x, y, w, h));
-  drawText(context, fitName(place.properties.name, measureWith(context, 700)), name, 700, scale);
+  drawText(context, fitName(getPlaceName(place), measureWith(context, 700)), name, 700, scale);
   drawText(context, fitLink(url, measureWith(context, 400)), link, 400, scale);
   drawBrand(context, scale);
   return canvas;
