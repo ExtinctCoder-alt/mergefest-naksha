@@ -99,6 +99,8 @@ test.describe('mapped building links', () => {
     let requests = 0;
     await page.route('**/buildings.json', route => route.fulfill({ json: ++requests === 1 ? [] : blocks }));
     await page.goto('/?date=2026-12-20');
+    // Search is set up together with the map.
+    await expect(page.locator('.maplibregl-canvas')).toBeVisible();
     const search = page.locator('#place-search');
     const failed = page.waitForResponse('**/buildings.json');
     await search.focus();
@@ -109,6 +111,63 @@ test.describe('mapped building links', () => {
     await expect(page.locator('#building-result-relation-12')).toBeVisible();
     expect(requests).toBe(2);
   });
+
+  for (const view of ['map', 'text view']) {
+    test(`a starred building survives a reload and a failed building list in the ${view}`, async ({ page }) => {
+      let response: unknown = blocks;
+      let requests = 0;
+      await page.route('**/buildings.json', route => {
+        requests++;
+        return route.fulfill({ json: response });
+      });
+      if (view === 'text view') {
+        await page.addInitScript(() => {
+          const canvas = HTMLCanvasElement.prototype;
+          canvas.getContext = new Proxy(canvas.getContext, {
+            apply: (get, element, args) => args[0] === 'webgl2' ? null : Reflect.apply(get, element, args),
+          });
+        });
+      }
+      const details = page.locator(view === 'map' ? '.maplibregl-popup' : '#no-webgl-pin');
+      const starred = page.getByRole('list', { name: 'Starred places' });
+      const recent = page.getByRole('list', { name: 'Recent places' });
+      await page.goto('/?date=2026-12-20#sbi');
+      await expect(recent.getByRole('button', { name: 'State Bank of India' })).toBeVisible();
+      expect(requests).toBe(0);
+
+      await page.locator('#place-search').fill('Lab Block');
+      await page.locator('#building-result-way-12').click();
+      const chip = /^Lab Block, (West|East) building$/;
+      await expect(recent.getByRole('button', { name: chip })).toBeVisible();
+      await details.getByRole('button', { name: /^Add Lab Block, .* to starred$/ }).press('Enter');
+      await expect(starred.getByRole('button', { name: chip })).toBeVisible();
+
+      // An empty list counts as a failed load.
+      response = [];
+      await page.goto('/?date=2026-12-21');
+      await starred.getByRole('button', { name: chip }).click();
+      await expect(page.locator('#place-notice')).toContainText('Could not load the building list');
+      await expect(starred.getByRole('button', { name: chip })).toBeVisible();
+
+      response = [{ ...blocks[0], name: 'New Lab' }];
+      await page.goto('/?date=2026-12-20');
+      const renamed = starred.getByRole('button', { name: 'New Lab', exact: true });
+      await renamed.focus();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL('/?date=2026-12-20#building/way/12');
+      await expect(details).toContainText('New Lab');
+      await expect(details.getByRole('button', { name: 'Remove New Lab from starred' })).toBeVisible();
+      if (view === 'map') {
+        await page.keyboard.press('Escape');
+        await expect(renamed).toBeFocused();
+      }
+
+      response = [blocks[1]];
+      await page.goto('/?date=2026-12-21');
+      await expect(starred).toBeHidden();
+      await expect(recent.getByRole('button', { name: 'State Bank of India' })).toBeVisible();
+    });
+  }
 
   test('directory entries work without the index and missing buildings leave search usable', async ({ page }) => {
     let requests = 0;

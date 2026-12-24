@@ -52,6 +52,12 @@ export function buildingRows(matches: MappedBuilding[]) {
   return [...groups.values()].flatMap(rowsForName);
 }
 
+/** A name for each building, with its position when others share the name: "Lab Block, West building". */
+export function buildingLabels(buildings: MappedBuilding[]): Map<string, string> {
+  return new Map(buildingRows(buildings).map(({ building: { osm, name }, detail }) =>
+    [osm, detail === 'Building' ? name : `${name}, ${detail}`]));
+}
+
 function rowsForName(peers: MappedBuilding[]) {
   if (peers.length === 1) return [{ building: peers[0]!, detail: 'Building' }];
 

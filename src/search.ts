@@ -11,10 +11,15 @@ function matchesWord(name: string, query: string): boolean {
   return words.some((_, index) => normalizePlaceQuery(words.slice(index).join('')).startsWith(query));
 }
 
+/** The buildings that aren't part of a place in the directory. */
+export function unlistedBuildings(buildings: readonly MappedBuilding[], places: readonly Place[]): MappedBuilding[] {
+  const listed = new Set(places.flatMap(({ properties }) => [properties.osm, ...(properties.buildings ?? [])]));
+  return buildings.filter(({ osm }) => !listed.has(osm));
+}
+
 export function findBuildings(buildings: readonly MappedBuilding[], places: readonly Place[], input: string) {
   if (!buildings.length) return [];
-  const listed = new Set(places.flatMap(({ properties }) => [properties.osm, ...(properties.buildings ?? [])]));
-  return findByMapName(buildings.filter(({ osm }) => !listed.has(osm)), input);
+  return findByMapName(unlistedBuildings(buildings, places), input);
 }
 
 export function findByMapName<T extends { name: string }>(rows: readonly T[], input: string): T[] {

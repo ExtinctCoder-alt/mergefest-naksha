@@ -27,18 +27,33 @@ interface SavedIds {
   recent: string[];
 }
 
+interface SavedData extends SavedIds {
+  /** What to call the saved buildings before their list has loaded. Places aren't in here. */
+  names: Record<string, string>;
+}
+
+function savedNames(value: unknown): Record<string, string> {
+  if (typeof value !== 'object' || value === null) return {};
+  return Object.fromEntries(Object.entries(value).filter(([, name]) => typeof name === 'string' && name.trim()));
+}
+
 export interface SavedPlaces {
   /** What to show as chips. A starred place isn't repeated among the recent ones. */
   list(): SavedIds;
   isStarred(id: string): boolean;
-  toggleStar(id: string): void;
-  opened(id: string): void;
+  /** `name` is only for a building that isn't in the directory. */
+  toggleStar(id: string, name?: string): void;
+  opened(id: string, name?: string): void;
   clearRecent(): void;
+  /** The name a building was saved with. */
+  nameOf(id: string): string | undefined;
+  /** Saves the current names, and drops what `resolve` now says is gone. */
+  updateNames(current: (id: string) => string | undefined): void;
 }
 
 /**
- * Starred and recently opened place ids, kept only in this browser.
- * `resolve` gives a place's current id, or undefined if it's gone.
+ * Starred and recently opened places and buildings, kept only in this browser.
+ * `resolve` gives the current id, or undefined if it's gone.
  * Returns undefined when storage is blocked or full.
  */
 export function openSavedPlaces(
@@ -48,18 +63,28 @@ export function openSavedPlaces(
   const stored = savedJson(SAVED_PLACES, storage);
 
   // Read every time rather than keeping a copy, so that two open tabs don't undo each other's changes.
-  function read(): SavedIds {
+  function read(): SavedData {
     try {
       const data = stored.read();
-      return { starred: currentIds(data?.starred, resolve), recent: currentIds(data?.recent, resolve).slice(0, RECENT_LIMIT) };
+      return {
+        starred: currentIds(data?.starred, resolve),
+        recent: currentIds(data?.recent, resolve).slice(0, RECENT_LIMIT),
+        names: savedNames(data?.names),
+      };
     } catch {
-      return { starred: [], recent: [] };
+      return { starred: [], recent: [], names: {} };
     }
   }
 
-  function write(ids: SavedIds): void {
+  /** Leaves out the names that are no longer needed. */
+  function toStore({ starred, recent, names }: SavedData): SavedIds & Partial<SavedData> {
+    const used = Object.entries(names).filter(([id]) => starred.includes(id) || recent.includes(id));
+    return { starred, recent, ...(used.length ? { names: Object.fromEntries(used) } : {}) };
+  }
+
+  function write(data: SavedData): void {
     try {
-      stored.write(ids);
+      stored.write(toStore(data));
     } catch {
       // Storage can fill up later. What was saved before is still there.
     }
@@ -67,7 +92,7 @@ export function openSavedPlaces(
 
   try {
     // Reading can work where writing doesn't, so try both. This also stores the current ids.
-    stored.write(read());
+    stored.write(toStore(read()));
   } catch {
     return undefined;
   }
@@ -78,16 +103,30 @@ export function openSavedPlaces(
       return { starred, recent: recent.filter((id) => !starred.includes(id)) };
     },
     isStarred: (id) => read().starred.includes(id),
-    toggleStar(id) {
-      const { starred, recent } = read();
-      write({ starred: starred.includes(id) ? starred.filter((other) => other !== id) : [...starred, id], recent });
+    toggleStar(id, name) {
+      const { starred, recent, names } = read();
+      write({
+        starred: starred.includes(id) ? starred.filter((other) => other !== id) : [...starred, id],
+        recent,
+        names: name ? { ...names, [id]: name } : names,
+      });
     },
-    opened(id) {
-      const { starred, recent } = read();
-      write({ starred, recent: [id, ...recent.filter((other) => other !== id)].slice(0, RECENT_LIMIT) });
+    opened(id, name) {
+      const { starred, recent, names } = read();
+      write({
+        starred,
+        recent: [id, ...recent.filter((other) => other !== id)].slice(0, RECENT_LIMIT),
+        names: name ? { ...names, [id]: name } : names,
+      });
     },
     clearRecent() {
-      write({ starred: read().starred, recent: [] });
+      write({ ...read(), recent: [] });
+    },
+    nameOf: (id) => read().names[id],
+    updateNames(current) {
+      const data = read();
+      const names = Object.fromEntries(Object.entries(data.names).map(([id, name]) => [id, current(id) ?? name]));
+      write({ ...data, names });
     },
   };
 }
@@ -212,12 +251,18 @@ interface Chip {
   unstar: HTMLButtonElement;
 }
 
+/** A building that isn't in the directory, with the id it's saved under. */
+export interface SavedBuilding {
+  id: string;
+  label: string;
+}
+
 export interface SavedPlacesUi {
-  /** Call when a place's details open. */
-  opened(place: Place): void;
-  /** A star button for the open place. Only the last one made is kept up to date. */
-  createStarButton(place: Place): HTMLButtonElement;
-  /** Refreshes chip labels when the display language changes. */
+  /** Call when the details of a place or building open. */
+  opened(target: Place | SavedBuilding): void;
+  /** A star button for what's open. Only the last one made is kept up to date. */
+  createStarButton(target: Place | SavedBuilding): HTMLButtonElement;
+  /** Redraws the chips when the display language changes or the buildings have loaded. */
   refreshLabels(): void;
 }
 
@@ -229,6 +274,7 @@ export function setUpSavedPlaces(
   onChoose: (place: Place, chip: HTMLButtonElement) => void,
   focusWhenEmpty: () => HTMLElement,
   getPlaceName: (place: Place) => string = (place) => place.properties.name,
+  onChooseBuilding?: (id: string, chip: HTMLButtonElement) => void,
 ): SavedPlacesUi | undefined {
   if (!saved) return undefined;
 
@@ -236,6 +282,20 @@ export function setUpSavedPlaces(
   // Chips are reused, so that closing a popup can give focus back to the chip that opened it.
   const chips = new Map<string, Chip>();
   let syncStarButton: (() => void) | undefined;
+
+  function labelOf(id: string): string {
+    const place = placesById.get(id);
+    return place ? getPlaceName(place) : saved!.nameOf(id) ?? 'Mapped building';
+  }
+
+  function describe(target: Place | SavedBuilding): SavedBuilding {
+    return 'properties' in target ? { id: target.properties.id, label: getPlaceName(target) } : target;
+  }
+
+  /** Only a building's name has to be saved, as a place's comes with the page. */
+  function nameToSave(target: Place | SavedBuilding): string | undefined {
+    return 'properties' in target ? undefined : target.label;
+  }
 
   function createList(label: string): HTMLUListElement {
     const list = document.createElement('ul');
@@ -272,14 +332,14 @@ export function setUpSavedPlaces(
     const existing = chips.get(id);
     if (existing) return existing;
 
-    const place = placesById.get(id)!;
-    const shown = getPlaceName(place);
+    const place = placesById.get(id);
+    const shown = labelOf(id);
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'saved-place-open';
     open.textContent = shown;
     open.title = shown;
-    open.addEventListener('click', () => onChoose(place, open));
+    open.addEventListener('click', () => (place ? onChoose(place, open) : onChooseBuilding?.(id, open)));
 
     const unstar = document.createElement('button');
     unstar.type = 'button';
@@ -288,7 +348,7 @@ export function setUpSavedPlaces(
     unstar.setAttribute('aria-label', `Remove ${shown} from starred`);
     unstar.addEventListener('click', () => {
       const index = [...starredList.children].indexOf(item);
-      saved!.toggleStar(id);
+      saved!.toggleStar(id, place ? undefined : labelOf(id));
       render();
       // The chip stays, among the recent ones, if the place was opened lately.
       if (item.isConnected) open.focus();
@@ -307,13 +367,10 @@ export function setUpSavedPlaces(
     list.replaceChildren(
       ...ids.map((id) => {
         const { item, open, unstar } = chipFor(id);
-        const place = placesById.get(id);
-        if (place) {
-          const shown = getPlaceName(place);
-          open.textContent = shown;
-          open.title = shown;
-          unstar.setAttribute('aria-label', `Remove ${shown} from starred`);
-        }
+        const shown = labelOf(id);
+        open.textContent = shown;
+        open.title = shown;
+        unstar.setAttribute('aria-label', `Remove ${shown} from starred`);
         unstar.hidden = !starred;
         return item;
       }),
@@ -334,13 +391,12 @@ export function setUpSavedPlaces(
   window.addEventListener('storage', render);
 
   return {
-    opened(place) {
-      saved.opened(place.properties.id);
+    opened(target) {
+      saved.opened(describe(target).id, nameToSave(target));
       render();
     },
-    createStarButton(place) {
-      const { id } = place.properties;
-      const shown = getPlaceName(place);
+    createStarButton(target) {
+      const { id, label: shown } = describe(target);
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'place-share-button';
@@ -351,13 +407,19 @@ export function setUpSavedPlaces(
       };
       syncStarButton();
       button.addEventListener('click', () => {
-        saved.toggleStar(id);
+        saved.toggleStar(id, nameToSave(target));
         render();
       });
       return button;
     },
     refreshLabels() {
+      // Redrawing takes the focus off a chip, and this can happen while someone is on one.
+      const focused = document.activeElement as HTMLElement | null;
+      const onChip = scroller.contains(focused);
       render();
+      if (!onChip) return;
+      if (focused!.isConnected) focused!.focus();
+      else focusChip(0);
     },
   };
 }

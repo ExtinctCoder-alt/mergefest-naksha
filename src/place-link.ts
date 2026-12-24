@@ -18,6 +18,28 @@ export function resolveBuildingLink(hash: string, places: readonly Place[]) {
   return place ? { place } : { place: undefined, building: osm };
 }
 
+/** The id a building is saved under, next to the ids of places. A place's id never has a "/". */
+export function savedBuildingId(osm: string): string {
+  return BUILDING_PREFIX + osm;
+}
+
+/**
+ * The current id of a saved place or building, or undefined if it's gone. A building that is now
+ * in the directory becomes that place. `known` has the mapped buildings' OSM ids once they've
+ * loaded. Until then every building is kept, as nothing says it's gone.
+ */
+export function resolveSavedSelection(
+  id: string,
+  places: readonly Place[],
+  resolvePlace: (id: string) => string | undefined,
+  known?: { has(osm: string): boolean },
+): string | undefined {
+  const link = resolveBuildingLink(`#${id}`, places);
+  if (!link) return resolvePlace(id);
+  if (link.place) return link.place.properties.id;
+  return link.building && (!known || known.has(link.building)) ? id : undefined;
+}
+
 /**
  * Parses a place id from a URL hash (for example "#central-library" -> "central-library").
  * Returns undefined when the hash is empty or cannot be decoded.
