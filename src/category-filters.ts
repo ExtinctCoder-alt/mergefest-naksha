@@ -22,14 +22,36 @@ export interface CategoryFilters {
 
   /** Disables all categories and saves the preference. */
   clearAll(): void;
+
+  /** Writes the current choice back into the link, if the link holds one. */
+  syncLink(): void;
+}
+
+/** The `categories` value in the page address. */
+export interface CategoryLink {
+  read(): string | null;
+  write(value: string): void;
+}
+
+const ALL = 'all';
+const NONE = 'none';
+
+/** The categories a link turns on, or undefined when it names none that we know. */
+function linkedCategories(value: string | null | undefined, all: Category[]): Category[] | undefined {
+  if (value === ALL) return all;
+  if (value === NONE) return [];
+  const known = (value ?? '').split(',').filter(isCategory);
+  return known.length ? known : undefined;
 }
 
 /**
  * Category visibility preferences, saved in this browser.
+ * A choice in the link wins over the saved one, but isn't saved until it's changed.
  * Filtering continues to work even when localStorage is unavailable.
  */
 export function openCategoryFilters(
   storage: () => CategoryFilterStorage = () => localStorage,
+  link?: CategoryLink,
 ): CategoryFilters {
   const allCategories = Object.keys(CATEGORIES) as Category[];
 
@@ -53,7 +75,21 @@ export function openCategoryFilters(
     // All categories remain enabled by default.
   }
 
+  const linked = linkedCategories(link?.read(), allCategories);
+  if (linked) {
+    disabledCategories = new Set(allCategories.filter((category) => !linked.includes(category)));
+  }
+  let inLink = linked !== undefined;
+
+  function syncLink(): void {
+    if (!inLink) return;
+    const enabled = allCategories.filter((category) => !disabledCategories.has(category));
+    link?.write(enabled.length === allCategories.length ? ALL : enabled.join(',') || NONE);
+  }
+
   function save(): void {
+    inLink = true;
+    syncLink();
     try {
       storage().setItem(STORAGE_KEY, JSON.stringify([...disabledCategories]));
     } catch {
@@ -95,5 +131,7 @@ export function openCategoryFilters(
       disabledCategories = new Set(allCategories);
       save();
     },
+
+    syncLink,
   };
 }
