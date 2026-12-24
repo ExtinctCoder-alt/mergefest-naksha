@@ -13,6 +13,7 @@ class FakeElement {
   textContent = '';
   children: FakeElement[] = [];
   attributes = new Map<string, string>();
+  dataset: Record<string, string> = {};
   listeners = new Map<string, Listener[]>();
 
   setAttribute(name: string, value: string): void {
@@ -698,15 +699,33 @@ test('a place says whether it is open, and updates while keeping the highlight',
 
   input.value = 'lecture';
   input.dispatch('input');
-  assert.equal(detail().children[0]!.textContent, 'Open until 10 pm');
-  assert.equal(detail().children[0]!.attributes.get('data-state'), 'open');
+  assert.equal(detail().children[1]!.textContent, 'Open until 10 pm');
+  assert.equal(detail().children[1]!.dataset.state, 'open');
   input.dispatch('keydown', { key: 'ArrowDown' });
   const id = option().id;
 
   status = { state: 'closed', text: 'Closed · Opens at 8 am' };
   t.mock.timers.tick(15_000);
 
-  assert.equal(detail().children[0]!.textContent, 'Closed · Opens at 8 am');
+  assert.equal(detail().children[1]!.textContent, 'Closed · Opens at 8 am');
   assert.equal(input.attributes.get('aria-activedescendant'), id);
   assert.equal(option().attributes.get('aria-selected'), 'true');
+});
+
+test('a place with nothing to say yet still updates when it closes', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let status: { state: 'closed'; text: string } | undefined;
+  const { input, list, cleanup } = createSearchFixture(undefined, samplePlaces, undefined,
+    undefined, undefined, undefined, () => status);
+  t.after(cleanup);
+  const detail = () => list.children[0]!.children[0]!;
+
+  input.value = 'lecture';
+  input.dispatch('input');
+  assert.equal(detail().children.length, 0);
+
+  status = { state: 'closed', text: 'Closed now' };
+  t.mock.timers.tick(15_000);
+
+  assert.equal(detail().children[1]!.textContent, 'Closed now');
 });

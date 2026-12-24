@@ -60,11 +60,24 @@ button {
   cursor: pointer;
 }
 
-button:hover {
+.cards-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+button:hover:not(:disabled) {
   background: var(--hover);
 }
 
-:is(a, button, input):focus-visible {
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+:is(a, button, input, select):focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: 2px;
 }
@@ -80,6 +93,27 @@ button:hover {
   margin: 8px 0;
 }
 
+.card-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 16px;
+}
+
+.card-filter-field {
+  min-width: 0;
+}
+
+.card-filter-search {
+  flex: 1 1 260px;
+  max-width: 400px;
+}
+
+.card-filter-category {
+  flex: 0 1 220px;
+  min-width: 180px;
+}
+
 label {
   display: block;
   margin-bottom: 4px;
@@ -87,10 +121,10 @@ label {
   font-weight: 600;
 }
 
-input {
+input,
+select {
   box-sizing: border-box;
   width: 100%;
-  max-width: 400px;
   min-height: 44px;
   padding: 8px 10px;
   border: 1px solid var(--navy);

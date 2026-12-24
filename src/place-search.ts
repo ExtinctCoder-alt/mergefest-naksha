@@ -129,10 +129,13 @@ export function setUpPlaceSearch(
   }
 
   /** Redraws when a place in the results opens or closes. */
-  function watchStatuses(shown: (string | undefined)[]): void {
-    if (shown.every((text) => text === undefined)) return;
+  function watchStatuses(): void {
+    // Even a row with nothing to say now can still close later.
+    if (!getStatus) return;
+    const read = () => String(matches.map((match) => match.status?.()?.text));
+    const shown = read();
     statusTimer = setInterval(() => {
-      if (matches.some((match, i) => match.status?.()?.text !== shown[i])) refreshMatches();
+      if (read() !== shown) refreshMatches();
     }, 15_000);
   }
 
@@ -254,10 +257,7 @@ export function setUpPlaceSearch(
     status.textContent = count === 1 ? '1 match' : `${count} matches`;
     let group: HTMLElement | undefined;
     let currentGroup: string | undefined;
-    const shownStatuses: (string | undefined)[] = [];
     for (const match of matches) {
-      const current = match.status?.();
-      shownStatuses.push(current?.text);
       if (match.group && match.group !== currentGroup) {
         currentGroup = match.group;
         group = document.createElement('li');
@@ -279,13 +279,12 @@ export function setUpPlaceSearch(
       } else {
         const detail = document.createElement('span');
         detail.textContent = match.detail;
+        const current = match.status?.();
         if (current) {
-          detail.textContent += ' · ';
           const open = document.createElement('em');
-          open.className = 'place-result-status';
-          open.setAttribute('data-state', current.state);
+          open.dataset.state = current.state;
           open.textContent = current.text;
-          detail.append(open);
+          detail.append(' · ', open);
         }
         option.append(detail);
       }
@@ -293,7 +292,7 @@ export function setUpPlaceSearch(
       options.push(option);
       (group ?? list).append(option);
     }
-    watchStatuses(shownStatuses);
+    watchStatuses();
     list.hidden = false;
     list.scrollTop = 0;
     input.setAttribute('aria-expanded', 'true');

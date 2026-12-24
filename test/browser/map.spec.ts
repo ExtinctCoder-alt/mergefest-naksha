@@ -264,7 +264,8 @@ test.describe('opening hours without WebGL2', () => {
     await expect(firstDay).toHaveText(/Tue/);
 
     await page.getByRole('button', { name: 'Reset to now' }).click();
-    await expect(page).toHaveURL(/\/#sbi$/);
+    // Changing a category above put the choice in the link.
+    await expect(page).toHaveURL(/\/\?categories=all#sbi$/);
     await expect(page.locator('#open-at-banner')).toBeHidden();
     await expect(bankRow).toBeVisible();
     await expect(hours).toHaveAttribute('data-state', 'closed');
@@ -645,9 +646,12 @@ test.describe('recent places', () => {
   });
 });
 
-test('Open now keeps dismissed search results closed across filter and timer updates', async ({ page }) => {
+test.describe('dismissed search results', () => {
+  test.use({ startOnMap: false });
+
+  test('Open now keeps dismissed search results closed across filter and timer updates', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-21T11:00:00+05:30') });
-  await page.reload();
+  await page.goto('/');
   // Until the map is there, the search box isn't listening.
   await expect(page.locator('.maplibregl-canvas')).toBeVisible();
   const input = page.locator('#place-search');
@@ -668,6 +672,8 @@ test('Open now keeps dismissed search results closed across filter and timer upd
   await input.press('ArrowDown');
   await expect(results).toBeVisible();
   await expect(input).toHaveAttribute('aria-expanded', 'true');
+});
+
 });
 
 test('desktop toolbar collapses into compact search bar, persists across reloads, and keeps popups clear', async ({ page }) => {
@@ -980,7 +986,7 @@ test('search results say whether a place is open and keep up with the time', asy
   await page.clock.install({ time: new Date('2026-12-21T23:59:00+05:30') });
   await page.goto('/');
   await page.getByRole('combobox', { name: /search/i }).fill('central library');
-  const status = page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).locator('.place-result-status');
+  const status = page.getByRole('option', { name: /Mahatma Gandhi Central Library/ }).locator('em[data-state]');
 
   await expect(status).toHaveAttribute('data-state', 'open');
   // On a narrow phone the status goes below the name instead of squeezing it.
@@ -992,4 +998,58 @@ test('search results say whether a place is open and keep up with the time', asy
   await page.clock.fastForward('02:00');
 
   await expect(status).toHaveAttribute('data-state', 'closed');
+});
+
+test.describe('category choice in the link', () => {
+  const box = (page: import('@playwright/test').Page, name: string) =>
+    page.getByRole('checkbox', { name: new RegExp(`^${name}, `) });
+  const categories = (page: import('@playwright/test').Page) => new URL(page.url()).searchParams.get('categories');
+
+  test('follows the checkboxes and keeps the rest of the address', async ({ page }) => {
+    await page.goto('/?time=2026-12-24T10:00#central-library');
+    const entries = await page.evaluate(() => history.length);
+
+    await box(page, 'Sports').uncheck();
+
+    await expect.poll(() => categories(page)).toContain('academic');
+    expect(categories(page)).not.toContain('sports');
+    expect(new URL(page.url()).searchParams.get('time')).toBe('2026-12-24T10:00');
+    expect(new URL(page.url()).hash).toBe('#central-library');
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+  });
+
+  test('opens a shared choice without saving it over your own', async ({ page }) => {
+    await page.goto('/?categories=food');
+    await expect(box(page, 'Food')).toBeChecked();
+    await expect(box(page, 'Academic')).not.toBeChecked();
+
+    await page.goto('/');
+    await expect(box(page, 'Academic')).toBeChecked();
+    expect(categories(page)).toBeNull();
+  });
+
+  test('writes its own values for "Clear" and "Show all"', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect.poll(() => categories(page)).toBe('none');
+    await page.getByRole('button', { name: 'Show all' }).click();
+    await expect.poll(() => categories(page)).toBe('all');
+  });
+});
+
+test('search results say whether a place is open without WebGL2', async ({ page }) => {
+  await page.addInitScript(() => {
+    const canvas = HTMLCanvasElement.prototype;
+    canvas.getContext = new Proxy(canvas.getContext, {
+      apply: (getContext, element, args) =>
+        args[0] === 'webgl2' ? null : Reflect.apply(getContext, element, args),
+    });
+  });
+  await page.clock.setFixedTime(new Date('2026-12-21T12:00:00+05:30'));
+  await page.goto('/');
+  await expect(page.locator('#no-webgl')).toBeVisible();
+  await page.getByRole('combobox', { name: /search/i }).fill('central library');
+
+  await expect(page.getByRole('option', { name: /Mahatma Gandhi Central Library/ })
+    .locator('em[data-state]')).toHaveAttribute('data-state', 'open');
 });

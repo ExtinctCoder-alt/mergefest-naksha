@@ -3,6 +3,7 @@ import type { Place } from './places.ts';
 
 export const NEARBY_RADIUS_METERS = 300;
 export const NEARBY_LIMIT = 3;
+export const MAP_PICK_RADIUS_METERS = 100;
 
 const DIRECTIONS = [
   'north',
@@ -66,8 +67,38 @@ export function nearbyPlaces(
       direction: directionBetween(from, other.geometry.coordinates),
     }));
 }
+export function nearestPlace(
+  center: LngLat,
+  places: readonly Place[],
+  { radius = MAP_PICK_RADIUS_METERS }: { radius?: number } = {},
+): NearbyPlace | undefined {
+  const nearest = places
+    .map((place) => ({
+      place,
+      meters: distanceMeters(center, place.geometry.coordinates),
+    }))
+    .filter(({ meters }) => meters <= radius)
+    .sort(
+      (a, b) =>
+        Math.round(a.meters * 100) - Math.round(b.meters * 100) ||
+        a.place.properties.name.localeCompare(b.place.properties.name, 'en') ||
+        a.place.properties.id.localeCompare(b.place.properties.id, 'en'),
+    )[0];
 
+  if (!nearest) return undefined;
+
+  return {
+    ...nearest,
+    direction: directionBetween(center, nearest.place.geometry.coordinates),
+  };
+}
 /** "about 120 m south" */
 export function describeNearby({ meters, direction }: NearbyPlace): string {
   return `about ${roundDistance(meters)} m ${direction}`;
+}
+export function describeMapPlace(
+  { place, meters, direction }: NearbyPlace,
+  name = place.properties.name,
+): string {
+  return `${name}, ${roundDistance(meters)} m ${direction}`;
 }

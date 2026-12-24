@@ -22,7 +22,10 @@
   </head>
   <body>
     <header>
-      <a href="./">Back to the map</a>
+      <div class="cards-topbar">
+        <a href="./">Back to the map</a>
+        <button type="button" id="lang-toggle" class="lang-toggle">हिन्दी</button>
+      </div>
       <h1>QR cards</h1>
       <p>Stick a card on a building, and anyone who scans it sees that building on the map.</p>
       <p>Print the PDF at 100% (“Actual size”), so each QR code comes out 3 cm wide. Then cut along the grey lines.</p>
@@ -33,8 +36,18 @@
       <p id="download-status" role="status"></p>
     </header>
     <main>
-      <label for="card-search">Find a card</label>
-      <input id="card-search" type="search" autocomplete="off" spellcheck="false" placeholder="Name or nickname" />
+      <div class="card-filters">
+        <div class="card-filter-field card-filter-search">
+          <label for="card-search">Find a card</label>
+          <input id="card-search" type="search" autocomplete="off" spellcheck="false" placeholder="Name or nickname" />
+        </div>
+        <div class="card-filter-field card-filter-category">
+          <label for="card-category">Category</label>
+          <select id="card-category">
+            <option value="">All categories</option>
+          </select>
+        </div>
+      </div>
       <p id="card-count" role="status"></p>
       <ul id="cards"></ul>
     </main>

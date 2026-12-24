@@ -1,6 +1,9 @@
 // What goes on a printed QR card and where. No canvas or page code here, so the tests can run all of it.
 import { encode } from 'uqr';
+import type { Category } from './categories.ts';
 import { formatPlaceHash } from './place-link.ts';
+import type { Place } from './places.ts';
+import { findPlaces } from './search.ts';
 
 /** Cards are printed and stay up for years, so they always use the live site, even when made from a PR preview. */
 export const LIVE_SITE = 'https://imgiitroorkee.github.io/mergefest-naksha/';
@@ -130,5 +133,42 @@ export function cardPosition(index: number): { page: number; x: number; y: numbe
     page: Math.floor(index / CARDS_PER_PAGE),
     x: (A4.width - COLUMNS * CARD.width) / 2 + (onPage % COLUMNS) * CARD.width,
     y: (A4.height - ROWS * CARD.height) / 2 + Math.floor(onPage / COLUMNS) * CARD.height,
+  };
+}
+
+/** Filters places by optional category and search query, preserving the input order. */
+export function filterCardPlaces(places: readonly Place[], query: string, category: Category | '' = ''): Place[] {
+  const inCategory = category ? places.filter((place) => place.properties.category === category) : [...places];
+  const trimmed = query.trim();
+  if (!trimmed) return inCategory;
+  const matched = new Set(findPlaces(inCategory, trimmed));
+  return inCategory.filter((place) => matched.has(place));
+}
+
+export interface BulkDownloadState {
+  disabled: boolean;
+  pages: number;
+  pdfLabel: string;
+  pngLabel: string;
+}
+
+/** Labels and enabled state for the bulk PDF and PNG zip download buttons. */
+export function bulkDownloadState(matchCount: number, totalCount: number): BulkDownloadState {
+  if (matchCount === 0) {
+    return {
+      disabled: true,
+      pages: 0,
+      pdfLabel: '0 matching as PDF',
+      pngLabel: '0 matching as PNG (zip)',
+    };
+  }
+  const pages = Math.ceil(matchCount / CARDS_PER_PAGE);
+  const prefix = matchCount === totalCount ? `All ${matchCount}` : `${matchCount} matching`;
+  const pageWord = pages === 1 ? 'page' : 'pages';
+  return {
+    disabled: false,
+    pages,
+    pdfLabel: `${prefix} as PDF (${pages} A4 ${pageWord})`,
+    pngLabel: `${prefix} as PNG (zip)`,
   };
 }
